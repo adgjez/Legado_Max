@@ -11,6 +11,9 @@ import io.legado.app.utils.startService
 import splitties.init.appCtx
 
 object CheckSource {
+    const val EXTRA_SESSION_ID = "checkSourceSessionId"
+    const val EXTRA_SELECTED_SOURCES_KEY = "checkSourceSelectedSourcesKey"
+
     var keyword = "我的"
 
     //校验设置
@@ -45,12 +48,43 @@ object CheckSource {
     }
 
     /**
+     * 启动一次带会话 ID 的校验（MCP 工具用）。
+     * 会话内结果经 [Debug.recordCheckResult] 归档，可与全局校验隔离。
+     * @return 承载待校验源 URL 的 IntentData key
+     */
+    fun start(context: Context, sources: List<BookSourcePart>, sessionId: Long): String {
+        Debug.prepareCheckSession(sessionId, sources.map { it.bookSourceUrl })
+        val urls = sources.map { it.bookSourceUrl }
+        val selectedSourcesKey = IntentData.put(urls)
+        try {
+            context.startService<CheckSourceService> {
+                action = IntentAction.start
+                putExtra(EXTRA_SESSION_ID, sessionId)
+                putExtra(EXTRA_SELECTED_SOURCES_KEY, selectedSourcesKey)
+            }
+        } catch (error: Exception) {
+            IntentData.get<Any>(selectedSourcesKey)
+            Debug.finishChecking(sessionId)
+            throw error
+        }
+        return selectedSourcesKey
+    }
+
+    /**
      * 停止书源校验
      * @param context 上下文
      */
     fun stop(context: Context) {
         context.startService<CheckSourceService> {
             action = IntentAction.stop
+        }
+    }
+
+    /** 停止指定会话的校验（MCP 工具用） */
+    fun stop(context: Context, sessionId: Long) {
+        context.startService<CheckSourceService> {
+            action = IntentAction.stop
+            putExtra(EXTRA_SESSION_ID, sessionId)
         }
     }
 

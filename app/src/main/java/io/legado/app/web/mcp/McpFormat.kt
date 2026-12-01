@@ -3,6 +3,9 @@ package io.legado.app.web.mcp
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.model.CheckSourceResult
+import io.legado.app.model.CheckSourceStatus
 
 object McpFormat {
 
@@ -25,6 +28,7 @@ object McpFormat {
                 "bookSourceUrl" to source.bookSourceUrl,
                 "bookSourceGroup" to source.bookSourceGroup.orEmpty(),
                 "enabled" to source.enabled,
+                "isJsSource" to source.isJsSource(),
             )
         }
         if (search.isNullOrEmpty()) return summaries
@@ -44,65 +48,62 @@ object McpFormat {
     }
 
     /**
-     * 按应用内校验流程写回的最终消息分类单个书源：
-     * 无消息=未完成，含「校验成功」=通过，含「校验失败」=失败，其余=无法判定。
-     */
-    fun classifyCheckMessage(message: String?): CheckState = when {
-        message == null -> CheckState.NOT_COMPLETED
-        message.contains("校验成功") -> CheckState.PASSED
-        message.contains("校验失败") -> CheckState.FAILED
-        else -> CheckState.UNCHECKABLE
-    }
-
-    /**
-     * 渲染批量校验结果摘要。
-     * @param requested 书源 (名称, URL) 对
-     * @param messages 各 URL 的最终校验消息；无消息表示未完成
+     * 渲染批量校验结果摘要（基于会话式校验的结构化结果 [CheckSourceResult]）。
+     * @param requestedSources 请求校验的书源
+     * @param results 各 URL 的会话内结构化结果
+     * @param messages 各 URL 的调试消息（用于失败详情补充）
      */
     fun renderCheckSummary(
-        requested: List<Pair<String, String>>,
-        messages: Map<String, String?>,
+        requestedSources: List<BookSourcePart>,
+        results: Map<String, CheckSourceResult>,
+        messages: Map<String, String>,
     ): String {
         val failed = mutableListOf<String>()
         val passed = mutableListOf<String>()
         val uncheckable = mutableListOf<String>()
         val pending = mutableListOf<String>()
-        requested.forEach { (name, url) ->
-            val label = "$name($url)"
-            when (classifyCheckMessage(messages[url])) {
-                CheckState.PASSED -> passed += "通过 $label"
-                CheckState.FAILED -> {
-                    val detail = messages[url]?.substringAfter("校验失败:", "")
-                    failed += "失败 $label" +
-                        detail.takeIf { it.isNotEmpty() }?.let { "：$it" }.orEmpty()
+        requestedSources.forEach { requested ->
+            val result = results[requested.bookSourceUrl]
+            val message = messages[requested.bookSourceUrl].orEmpty()
+            when (result?.status) {
+                CheckSourceStatus.FAILED -> failed += renderCheckResult(requested, result)
+                CheckSourceStatus.PASSED -> passed += renderCheckResult(requested, result)
+                CheckSourceStatus.UNCHECKABLE -> uncheckable += renderCheckResult(requested, result)
+                CheckSourceStatus.NOT_COMPLETED -> pending += renderCheckResult(requested, result)
+                null -> {
+                    val label = "${requested.bookSourceName}(${requested.bookSourceUrl})"
+                    val detail = message.takeIf { it.isNotEmpty() }?.let { ":$it" }.orEmpty()
+                    pending += "[未完成] $label$detail"
                 }
-                CheckState.UNCHECKABLE -> uncheckable += "无法校验 $label"
-                CheckState.NOT_COMPLETED -> pending += "未完成 $label"
             }
         }
         return buildString {
-            appendLine("失败 ${failed.size}/${requested.size}:")
+            appendLine("失败 ${failed.size}/${requestedSources.size}:")
             appendLinesOrEmpty(failed)
             appendLine()
-            appendLine("通过 ${passed.size}/${requested.size}:")
+            appendLine("通过 ${passed.size}/${requestedSources.size}:")
             appendLinesOrEmpty(passed)
             appendLine()
-            appendLine("无法校验 ${uncheckable.size}/${requested.size}:")
+            appendLine("无法校验 ${uncheckable.size}/${requestedSources.size}:")
             appendLinesOrEmpty(uncheckable)
             appendLine()
-            appendLine("未完成 ${pending.size}/${requested.size}:")
+            appendLine("未完成 ${pending.size}/${requestedSources.size}:")
             appendLinesOrEmpty(pending)
         }.trimEnd()
     }
 
-    private fun StringBuilder.appendLinesOrEmpty(lines: List<String>) {
-        if (lines.isEmpty()) appendLine("(无)") else lines.forEach { appendLine(it) }
+    fun renderCheckResult(source: BookSourcePart, result: CheckSourceResult): String {
+        val state = when (result.status) {
+            CheckSourceStatus.PASSED -> "通过"
+            CheckSourceStatus.FAILED -> "失败"
+            CheckSourceStatus.UNCHECKABLE -> "无法校验"
+            CheckSourceStatus.NOT_COMPLETED -> "未完成"
+        }
+        val detail = result.detail.takeIf { it.isNotEmpty() }?.let { ":$it" }.orEmpty()
+        return "[$state] ${source.bookSourceName}(${source.bookSourceUrl})$detail"
     }
 
-    enum class CheckState {
-        PASSED,
-        FAILED,
-        UNCHECKABLE,
-        NOT_COMPLETED
+    private fun StringBuilder.appendLinesOrEmpty(lines: List<String>) {
+        if (lines.isEmpty()) appendLine("(无)") else lines.forEach { appendLine(it) }
     }
 }

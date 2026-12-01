@@ -7,11 +7,14 @@ import io.legado.app.api.controller.HttpLogController
 import io.legado.app.constant.AppConst
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.help.IntentData
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.HttpLogRecord
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.model.CheckSource
+import io.legado.app.model.CheckSourceResult
 import io.legado.app.model.Debug
 import io.legado.app.model.jsSource.JsSourceEngine
 import io.legado.app.model.jsSource.JsSourceUpsert
@@ -209,9 +212,28 @@ object McpToolServer {
         }
     }
 
-    /** 校验最终结果标记：只有「校验成功/校验失败」才是可分类的最终消息。 */
-    private fun hasFinalResult(message: String): Boolean =
-        message.contains("校验成功") || message.contains("校验失败")
+    private suspend fun ClientConnection.sendCheckProgress(
+        sourcesByUrl: Map<String, BookSourcePart>,
+        results: Map<String, CheckSourceResult>,
+        reportedUrls: MutableSet<String>,
+        total: Int,
+        progressToken: RequestId?,
+    ) {
+        results.forEach { (url, result) ->
+            val source = sourcesByUrl[url] ?: return@forEach
+            if (reportedUrls.add(url)) {
+                val line = "[${reportedUrls.size}/$total] " +
+                    McpFormat.renderCheckResult(source, result)
+                sendProgressLine(
+                    line,
+                    reportedUrls.size,
+                    progressToken,
+                    total = total,
+                    logger = "legado.check_source",
+                )
+            }
+        }
+    }
 
     private fun registerTools(server: Server) {
         server.addTool(
@@ -726,67 +748,76 @@ object McpToolServer {
             if (!debugMutex.tryLock()) {
                 return@addTool err("调试通道占用中，请稍后重试")
             }
+            var serviceRequested = false
+            var checkSessionId = 0L
+            var selectedSourcesKey: String? = null
             try {
-                if (Debug.isChecking) {
-                    return@addTool err("已有书源正在校验，请完成后再试")
-                }
-                if (Debug.callback != null) {
-                    return@addTool err("调试通道占用中，请稍后重试")
-                }
-                val requested = parts.associate { it.bookSourceName to it.bookSourceUrl }
+                checkSessionId = Debug.tryStartCheckSession()
+                    ?: return@addTool err("调试通道占用中，请稍后重试")
+                selectedSourcesKey = CheckSource.start(appCtx, parts, checkSessionId)
+                serviceRequested = true
                 val progressToken = request.meta?.progressToken
-                CheckSource.start(appCtx, parts)
+                val sourcesByUrl = parts.associateBy { it.bookSourceUrl }
+                val reportedUrls = hashSetOf<String>()
 
-                // 等待校验服务接受任务；后台被限制或已有任务时不会启动
-                val accepted = withTimeoutOrNull(CHECK_ACCEPT_TIMEOUT_MS) {
-                    while (!Debug.isChecking) {
+                val started = withTimeoutOrNull(CHECK_ACCEPT_TIMEOUT_MS) {
+                    while (!Debug.isCheckServiceStarted(checkSessionId) &&
+                        Debug.isChecking(checkSessionId)
+                    ) {
                         delay(100)
                     }
-                    true
-                } ?: false
-                if (!accepted) {
+                    Debug.isCheckServiceStarted(checkSessionId)
+                } ?: Debug.isCheckServiceStarted(checkSessionId)
+                if (!started) {
+                    // 服务忙（UI 校验占用）或后台无法启动：只收尾本会话，不动共享服务
+                    IntentData.get<Any>(selectedSourcesKey)
+                    Debug.finishChecking(checkSessionId)
                     return@addTool err(
-                        "校验服务未能启动（可能已有一批校验在运行，或应用处于后台受限），" +
+                        "校验服务未能启动（可能已有校验在运行，或应用处于后台受限），" +
                             "请将应用置于前台后重试"
                     )
                 }
 
-                // 等待校验完成，期间把已出最终结果的源报给客户端
-                val reported = HashSet<String>()
-                val finished = withTimeoutOrNull(CheckSource.timeout + 30_000L) {
-                    while (Debug.isChecking) {
-                        urls.forEach { url ->
-                            val msg = Debug.debugMessageMap[url]
-                            if (msg != null && hasFinalResult(msg) && reported.add(url)) {
-                                val stateLabel = when (McpFormat.classifyCheckMessage(msg)) {
-                                    McpFormat.CheckState.PASSED -> "通过"
-                                    McpFormat.CheckState.FAILED -> "失败"
-                                    McpFormat.CheckState.UNCHECKABLE -> "无法校验"
-                                    McpFormat.CheckState.NOT_COMPLETED -> "未完成"
-                                }
-                                sendProgressLine(
-                                    "[${reported.size}/${urls.size}] $stateLabel $url",
-                                    reported.size,
-                                    progressToken,
-                                    total = urls.size,
-                                    logger = "legado.check_source",
-                                )
-                            }
-                        }
+                // 等待校验完成，期间把已出结果的源报给客户端。
+                // 总超时取单源超时 × 批大小（串行上界）作为兜底，防服务异常时死等。
+                val waitCapMs = CheckSource.timeout * urls.size + 30_000L
+                val finished = withTimeoutOrNull(waitCapMs) {
+                    while (Debug.isChecking(checkSessionId)) {
+                        sendCheckProgress(
+                            sourcesByUrl,
+                            Debug.getCheckSnapshot(checkSessionId, urls).results,
+                            reportedUrls,
+                            urls.size,
+                            progressToken,
+                        )
                         delay(250)
                     }
                     true
                 } ?: false
-                val messages = urls.associateWith { url ->
-                    Debug.debugMessageMap[url]?.takeIf { hasFinalResult(it) }
-                }
-                val body = McpFormat.renderCheckSummary(requested, messages)
+                val snapshot = Debug.takeCheckSnapshot(checkSessionId, urls)
+                sendCheckProgress(
+                    sourcesByUrl,
+                    snapshot.results,
+                    reportedUrls,
+                    urls.size,
+                    progressToken,
+                )
+                val summary = McpFormat.renderCheckSummary(parts, snapshot.results, snapshot.messages)
                 val suffix = if (finished) "" else "\n\n[校验超时，以上为已收到的部分结果]"
-                ok(McpFormat.truncate(body + suffix))
+                ok(McpFormat.truncate(summary + suffix))
             } catch (error: CancellationException) {
-                // 客户端取消不会中止应用内校验
+                if (!serviceRequested && checkSessionId > 0L) {
+                    IntentData.get<Any>(selectedSourcesKey)
+                    Debug.finishChecking(checkSessionId)
+                }
                 throw error
             } catch (error: Exception) {
+                if (serviceRequested && checkSessionId > 0L && Debug.isChecking(checkSessionId)) {
+                    runCatching { CheckSource.stop(appCtx, checkSessionId) }
+                } else if (checkSessionId > 0L) {
+                    IntentData.get<Any>(selectedSourcesKey)
+                    Debug.finishChecking(checkSessionId)
+                }
                 err(error.localizedMessage ?: error.toString())
             } finally {
                 debugMutex.unlock()
