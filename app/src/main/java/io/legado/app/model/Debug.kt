@@ -321,6 +321,7 @@ object Debug {
      * 完成校验
      * 若有活动校验会话则归档其快照（[finishChecking]），否则仅复位全局标志。
      */
+    @Synchronized
     fun finishChecking() {
         val active = activeCheckSessionId
         if (active != null) {
