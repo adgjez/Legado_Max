@@ -106,6 +106,22 @@
     <string name="web_service_auth_summary">Require token for API access. Recommended to enable on public networks</string>
     <string name="web_service_token_title">Web Service Token</string>
     <string name="web_service_token_summary">Set the token for web service authentication</string>
+
+    <string name="mcp_service">MCP service</string>
+    <string name="mcp_service_desc">Book source development tools</string>
+    <string name="mcp_service_token_required">Configure the Web and MCP access token before starting MCP</string>
+    <string name="mcp_service_token_invalid">MCP access token is missing or incorrect</string>
+    <string name="mcp_service_start_failed">MCP service failed to start</string>
+    <string name="mcp_service_live_started">MCP service started</string>
+    <string name="mcp_service_live_stopped">MCP service stopped</string>
+    <string name="mcp_port_title">MCP port</string>
+    <string name="mcp_port_summary">Current port %s</string>
+    <string name="js_source_api_token_required_title">Access token protection</string>
+    <string name="js_source_api_token_required_summary">When enabled, Web source and MCP endpoints require a token; disable only on trusted networks</string>
+    <string name="js_source_api_token_title">Web &amp; MCP access token</string>
+    <string name="js_source_api_token_summary">Used when access token protection is enabled</string>
+    <string name="record_http_log">Record HTTP requests</string>
+    <string name="record_http_log_summary">Keep the latest 50 sanitized request and response records in memory</string>
     <string name="local_network_permission_rationale">Android 17 and above restricts local network access; grant the nearby devices permission so other devices can connect to the Web service</string>
     <string name="local_network_permission_denied">Local network permission denied, Web service stopped</string>
     <string name="web_edit_source">Edit book sources on the web</string>

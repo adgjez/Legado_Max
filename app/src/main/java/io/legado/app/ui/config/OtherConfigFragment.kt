@@ -32,6 +32,7 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.CheckSource
 import io.legado.app.model.ImageProvider
 import io.legado.app.ui.shared.SharedReceiverActivity
+import io.legado.app.service.McpService
 import io.legado.app.service.WebService
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.upload.DirectLinkUploadActivity
@@ -85,7 +86,9 @@ class OtherConfigFragment : PreferenceFragment(),
         upPreferenceSummary(PreferKey.tocPartialLoadInterval, AppConfig.tocPartialLoadInterval.toString())
         upPreferenceSummary(PreferKey.threadCount, AppConfig.threadCount.toString())
         upPreferenceSummary(PreferKey.webPort, AppConfig.webPort.toString())
+        upPreferenceSummary(PreferKey.mcpPort, AppConfig.mcpPort.toString())
         upWebServiceTokenSummary()
+        upMcpTokenSummary()
         AppConfig.defaultBookTreeUri?.let {
             upPreferenceSummary(PreferKey.defaultBookTreeUri, it)
         }
@@ -140,6 +143,12 @@ class OtherConfigFragment : PreferenceFragment(),
             PreferKey.webPort -> showNumberPicker(
                 getString(R.string.web_port_title), 60000, 1024, AppConfig.webPort
             ) { AppConfig.webPort = it }
+
+            PreferKey.mcpPort -> showNumberPicker(
+                getString(R.string.mcp_port_title), 65530, 1024, AppConfig.mcpPort
+            ) { AppConfig.mcpPort = it }
+
+            PreferKey.jsSourceApiToken -> showMcpTokenDialog()
 
             PreferKey.webServiceToken -> showWebServiceTokenDialog()
 
@@ -197,6 +206,31 @@ class OtherConfigFragment : PreferenceFragment(),
             PreferKey.webPort -> {
                 upPreferenceSummary(key, AppConfig.webPort.toString())
                 restartWebServiceIfRunning()
+            }
+
+            PreferKey.mcpPort -> {
+                upPreferenceSummary(key, AppConfig.mcpPort.toString())
+                restartMcpServiceIfRunning()
+            }
+
+            PreferKey.mcpService -> {
+                val enabled = sharedPreferences?.getBoolean(key, false) ?: false
+                if (enabled) {
+                    McpService.start(requireContext())
+                } else {
+                    McpService.stop(requireContext())
+                }
+            }
+
+            PreferKey.jsSourceApiTokenRequired -> restartMcpServiceIfRunning()
+
+            PreferKey.jsSourceApiToken -> {
+                upMcpTokenSummary()
+                restartMcpServiceIfRunning()
+            }
+
+            PreferKey.recordHttpLog -> {
+                AppConfig.recordHttpLog = sharedPreferences?.getBoolean(key, false) ?: false
             }
 
             PreferKey.webServiceAuthEnabled -> restartWebServiceIfRunning()
@@ -285,6 +319,7 @@ class OtherConfigFragment : PreferenceFragment(),
 
             PreferKey.threadCount -> preference.summary = getString(R.string.threads_num, value)
             PreferKey.webPort -> preference.summary = getString(R.string.web_port_summary, value)
+            PreferKey.mcpPort -> preference.summary = getString(R.string.mcp_port_summary, value)
             PreferKey.bitmapCacheSize -> preference.summary =
                 getString(R.string.bitmap_cache_size_summary, value)
             PreferKey.imageRetainNum -> preference.summary =
@@ -449,6 +484,12 @@ class OtherConfigFragment : PreferenceFragment(),
         }
     }
 
+    private fun restartMcpServiceIfRunning() {
+        if (McpService.isRun) {
+            McpService.restart(requireContext())
+        }
+    }
+
     @SuppressLint("InflateParams")
     private fun showWebServiceTokenDialog() {
         alert(getString(R.string.web_service_token_title)) {
@@ -474,6 +515,39 @@ class OtherConfigFragment : PreferenceFragment(),
         val pref = findPreference<Preference>(PreferKey.webServiceToken) ?: return
         val token = AppConfig.webServiceToken
         pref.summary = if (token.length > 8) {
+            "${token.take(4)}****${token.takeLast(4)}"
+        } else {
+            "****"
+        }
+    }
+
+    @SuppressLint("InflateParams")
+    private fun showMcpTokenDialog() {
+        alert(getString(R.string.js_source_api_token_title)) {
+            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                editView.hint = getString(R.string.js_source_api_token_title)
+                editView.setText(AppConfig.jsSourceApiToken)
+            }
+            customView { alertBinding.root }
+            okButton {
+                val token = alertBinding.editView.text?.toString()
+                if (token.isNullOrBlank()) {
+                    removePref(PreferKey.jsSourceApiToken)
+                } else {
+                    AppConfig.jsSourceApiToken = token
+                }
+                upMcpTokenSummary()
+            }
+            cancelButton()
+        }
+    }
+
+    private fun upMcpTokenSummary() {
+        val pref = findPreference<Preference>(PreferKey.jsSourceApiToken) ?: return
+        val token = AppConfig.jsSourceApiToken
+        pref.summary = if (token.isNullOrBlank()) {
+            getString(R.string.js_source_api_token_summary)
+        } else if (token.length > 8) {
             "${token.take(4)}****${token.takeLast(4)}"
         } else {
             "****"

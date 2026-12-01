@@ -213,6 +213,45 @@ object Debug {
     }
 
     /**
+     * MCP 专用：尝试占用调试回调通道。
+     * 通道被校验或已有回调占用时返回 false；自身已持有时幂等返回 true。
+     */
+    @Synchronized
+    fun tryAcquireCallback(owner: Callback): Boolean {
+        if (isChecking) return false
+        val current = callback
+        if (current != null) return current === owner
+        callback = owner
+        return true
+    }
+
+    /**
+     * MCP 专用：释放调试回调通道，仅当当前回调即 [owner] 时生效。
+     */
+    @Synchronized
+    fun releaseCallback(owner: Callback): Boolean {
+        if (callback !== owner) return false
+        tasks.clear()
+        debugSource = null
+        localDebugSession = null
+        callback = null
+        return true
+    }
+
+    /**
+     * MCP 专用：先经 [tryAcquireCallback] 占用通道，再注册调试目标，不执行任何规则。
+     * 供 eval_js 工具在书源运行时环境执行脚本前绑定身份。
+     */
+    @Synchronized
+    fun startMcpSimpleDebug(owner: Callback, sourceUrl: String): Boolean {
+        if (!tryAcquireCallback(owner)) return false
+        tasks.clear()
+        debugSource = sourceUrl
+        startTime = System.currentTimeMillis()
+        return true
+    }
+
+    /**
      * 当前源是否处于本地调试会话：本地调试下流水线不发网络请求，规则直跑
      */
     fun isLocalDebug(sourceUrl: String?): Boolean {
@@ -418,6 +457,25 @@ object Debug {
      */
     fun startDebug(scope: CoroutineScope, bookSource: BookSource, key: String, localDebug: Boolean = false) {
         cancelDebug()
+        startDebugInternal(scope, bookSource, key, localDebug)
+    }
+
+    /**
+     * MCP 专用：先经 [tryAcquireCallback] 占用回调通道，再启动书源调试会话，
+     * 不清空当前回调（与 [startDebug] 的区别仅在这一点），并清理历史调试任务
+     * （对齐上游 beginDebugSession 语义）。
+     */
+    fun startMcpDebug(scope: CoroutineScope, bookSource: BookSource, key: String) {
+        tasks.clear()
+        startDebugInternal(scope, bookSource, key, localDebug = false)
+    }
+
+    private fun startDebugInternal(
+        scope: CoroutineScope,
+        bookSource: BookSource,
+        key: String,
+        localDebug: Boolean,
+    ) {
         debugSource = bookSource.bookSourceUrl
         localDebugSession = if (localDebug) bookSource.bookSourceUrl else null
         startTime = System.currentTimeMillis()

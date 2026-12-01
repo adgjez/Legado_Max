@@ -36,6 +36,8 @@ danmaku = "0.9.25"
 nanoHttpd = "2.3.1"
 okhttp = "5.3.2"
 chucker = "4.3.1"
+mcpSdk = "0.15.0"
+ktor = "3.6.0"
 preference = "1.2.1"
 quickChineseTransfer = "0.2.17"
 
@@ -169,6 +171,11 @@ preference-ktx = { module = "androidx.preference:preference-ktx", version.ref = 
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 # Chucker 网络调试工具: https://github.com/ChuckerTeam/chucker
 chucker = { group = "com.github.chuckerteam.chucker", name = "library", version.ref = "chucker" }
+
+# MCP server (Streamable HTTP)：模型上下文协议工具服务，供外部 AI 客户端调用书源/HTTP 调试工具
+mcp-sdk-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcpSdk" }
+ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
+ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
 chucker-no-op = { group = "com.github.chuckerteam.chucker", name = "library-no-op", version.ref = "chucker" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
 

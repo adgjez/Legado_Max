@@ -6,11 +6,18 @@ import io.legado.app.api.ReturnData
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.source.SourceHelp
+import io.legado.app.model.jsSource.JsSourceUpsert
+import io.legado.app.model.jsSource.JsSourceUpsert.PayloadIssue
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import java.security.MessageDigest
 
 object BookSourceController {
+
+    private const val JS_SOURCE_SAVE_TIMEOUT_MILLIS = 30_000L
 
     val sources: ReturnData
         get() {
@@ -54,6 +61,49 @@ object BookSourceController {
             }
         }
         return ReturnData().setData(okSources)
+    }
+
+    /**
+     * 保存单个 JS 源：纯 JS 脚本原文经 [JsSourceUpsert.save] 解析入库。
+     * 由 MCP save_source 工具与 Web 书源接口共用。
+     */
+    suspend fun saveJsSource(
+        postData: String?,
+        openedSourceUrl: String? = null,
+    ): ReturnData {
+        val returnData = ReturnData()
+        when (JsSourceUpsert.validatePayload(postData)) {
+            PayloadIssue.EMPTY -> return returnData.setErrorMsg("数据不能为空")
+            PayloadIssue.TOO_LARGE -> return returnData.setErrorMsg("JS源脚本不能超过 1 MiB")
+            null -> Unit
+        }
+        return try {
+            val source = JsSourceUpsert.save(
+                requireNotNull(postData),
+                openedSourceUrl = openedSourceUrl,
+                timeoutMillis = JS_SOURCE_SAVE_TIMEOUT_MILLIS,
+            )
+            returnData.setData(source)
+        } catch (error: TimeoutCancellationException) {
+            returnData.setErrorMsg("JS源保存超时")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            returnData.setErrorMsg(error.localizedMessage ?: "JS源保存失败")
+        }
+    }
+
+    /**
+     * 恒定时间比较访问令牌；MCP 服务与 JS 源 Web 接口共用。
+     * @param expected 配置的令牌，空或空白表示未配置
+     * @param actual 请求携带的令牌
+     */
+    internal fun matchesJsSourceApiToken(expected: String?, actual: String?): Boolean {
+        if (expected.isNullOrBlank() || actual == null) return false
+        return MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            actual.toByteArray(Charsets.UTF_8),
+        )
     }
 
     fun getSource(parameters: Map<String, List<String>>): ReturnData {
