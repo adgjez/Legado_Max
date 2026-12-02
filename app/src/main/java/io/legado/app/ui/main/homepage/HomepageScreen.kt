@@ -82,7 +82,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.R
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.domain.model.HomepageModuleType
@@ -438,23 +437,7 @@ fun HomepageScreen(
         },
         isRssArticle = isRssArticle,
         onAddToFavorites = if (isRssArticle) {
-            { book ->
-                kotlinx.coroutines.MainScope().launch {
-                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        appDb.rssStarDao.insert(
-                            RssStar(
-                                origin = book.origin,
-                                title = book.name,
-                                link = book.bookUrl,
-                                description = book.intro,
-                                image = book.coverUrl,
-                                pubDate = book.latestChapterTitle,
-                            ),
-                        )
-                    }
-                    Toast.makeText(context, R.string.added_to_favorites, Toast.LENGTH_SHORT).show()
-                }
-            }
+            { book -> viewModel.onAddRssFavorite(book) }
         } else {
             null
         },

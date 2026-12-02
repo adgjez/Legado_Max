@@ -78,6 +78,9 @@ class VideoPlayService : BaseService() {
         LayoutInflater.from(this).inflate(R.layout.floating_video_player, FrameLayout(this), false)
     }
     private val playerView by lazy { floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView) }
+
+    /** 用户是否手动调整过悬浮窗大小：调整过后，视频按比例自动适配不再覆盖用户设置 */
+    private var userResizedFloating = false
     private var isNew = true
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
@@ -454,6 +457,9 @@ class VideoPlayService : BaseService() {
             y = screenWidth / 10
         }
         floatingView.setOnTouchListener(FloatingTouchListener())
+        // 右下角缩放手柄（布局里在播放器之上，独立触摸区，不与整窗拖动冲突）
+        userResizedFloating = false
+        floatingView.findViewById<View>(R.id.resize_handle)?.setOnTouchListener(ResizeTouchListener())
         windowManager.addView(floatingView, params)
     }
 
@@ -502,6 +508,50 @@ class VideoPlayService : BaseService() {
         }
     }
 
+    /**
+     * 缩放手柄（右下角）：拖动调整悬浮窗宽高，左上角固定、窗口向右下生长。
+     * 尺寸钳制在 [120dp x 67dp, 屏幕的95%] 之间。
+     */
+    inner class ResizeTouchListener : OnTouchListener {
+        private var initialTouchX = 0f
+        private var initialTouchY = 0f
+        private var initialWidth = 0
+        private var initialHeight = 0
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(v: View, event: MotionEvent): Boolean {
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    initialWidth = params.width
+                    initialHeight = params.height
+                    cancelAnimator()
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val metrics = resources.displayMetrics
+                    val minWidth = (120 * metrics.density).toInt()
+                    val minHeight = (67 * metrics.density).toInt()
+                    val maxWidth = (metrics.widthPixels * 0.95f).toInt()
+                    val maxHeight = (metrics.heightPixels * 0.95f).toInt()
+                    params.width = (initialWidth + (event.rawX - initialTouchX)).toInt()
+                        .coerceIn(minWidth, maxWidth)
+                    params.height = (initialHeight + (event.rawY - initialTouchY)).toInt()
+                        .coerceIn(minHeight, maxHeight)
+                    userResizedFloating = true
+                    updateViewPosition()
+                    cancelAnimator()
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    startEdgeAnimation()
+                }
+            }
+            return true
+        }
+    }
+
     private fun setupPlayerView() {
         playerView.fullscreenB.setOnClickListener {
             toggleFullScreen()
@@ -516,11 +566,12 @@ class VideoPlayService : BaseService() {
                 upMediaMetadata()
                 upPlayProgress()
                 upVideoPlayNotification()
-                // 根据实际视频比例再次调整悬浮窗高度,来适配竖屏视频。如果是全屏切换过来的时候不会触发
+                // 根据实际视频比例再次调整悬浮窗高度,来适配竖屏视频。如果是全屏切换过来的时候不会触发；
+                // 用户手动调整过大小后也不再覆盖（userResizedFloating）
                 val videoWidth = playerView.currentVideoWidth
                 val videoHeight = playerView.currentVideoHeight
                 val screenWidth = resources.displayMetrics.widthPixels
-                if (videoWidth > 0 && videoHeight > 0) {
+                if (!userResizedFloating && videoWidth > 0 && videoHeight > 0) {
                     val parentWidth = if (videoHeight > videoWidth * 1.2) {
                         VideoPlay.isPortraitVideo = true
                         screenWidth / 2 // 竖屏时为屏幕的1/2

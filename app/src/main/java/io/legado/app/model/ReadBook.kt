@@ -268,6 +268,9 @@ object ReadBook : CoroutineScope by MainScope() {
      */
     fun clearTextChapter() {
         clearExpiredChapterLoadingJob(true)
+        // 先中断进行中的懒加载预取链（挂在 GlobalScope，不取消会持续拉页并持有阅读态闭包）
+        listOfNotNull(prevTextChapter, curTextChapter, nextTextChapter)
+            .forEach { it.lazyContent?.cancel() }
         prevTextChapter = null
         curTextChapter = null
         nextTextChapter = null
@@ -1326,6 +1329,13 @@ object ReadBook : CoroutineScope by MainScope() {
     fun unregister(cb: CallBack) {
         if (callBack === cb) {
             callBack = null
+            // 退出阅读界面时释放上个会话的排版对象（cur/prev/nextTextChapter，各含整章行布局，
+            // 数 MB 级）：单例只保留进度等标量值，重进阅读页会按书源/缓存重新排版。
+            // 例外：朗读服务在运行时保留——其 getForegroundCachedTextChapter 设计为复用前台排版
+            // 作为快捷路径（缺失时自行排版，功能不受影响，仅多一次排版开销）。
+            if (!BaseReadAloudService.isRun) {
+                clearTextChapter()
+            }
         }
         releaseAndCancel()
     }

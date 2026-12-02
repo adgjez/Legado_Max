@@ -250,6 +250,7 @@ class SmoothCheckBox @JvmOverloads constructor(
     }
 
     private fun startCheckedAnimation() {
+        cancelActiveAnimators()
         val animator = ValueAnimator.ofFloat(1.0f, 0f)
         animator.duration = mAnimDuration / 3 * 2.toLong()
         animator.interpolator = LinearInterpolator()
@@ -262,6 +263,7 @@ class SmoothCheckBox @JvmOverloads constructor(
             )
             postInvalidate()
         }
+        activeAnimators.add(animator)
         animator.start()
         val floorAnimator = ValueAnimator.ofFloat(1.0f, 0.8f, 1.0f)
         floorAnimator.duration = mAnimDuration.toLong()
@@ -270,11 +272,13 @@ class SmoothCheckBox @JvmOverloads constructor(
             mFloorScale = animation.animatedValue as Float
             postInvalidate()
         }
+        activeAnimators.add(floorAnimator)
         floorAnimator.start()
         drawTickDelayed()
     }
 
     private fun startUnCheckedAnimation() {
+        cancelActiveAnimators()
         val animator = ValueAnimator.ofFloat(0f, 1.0f)
         animator.duration = mAnimDuration.toLong()
         animator.interpolator = LinearInterpolator()
@@ -287,6 +291,7 @@ class SmoothCheckBox @JvmOverloads constructor(
             )
             postInvalidate()
         }
+        activeAnimators.add(animator)
         animator.start()
         val floorAnimator = ValueAnimator.ofFloat(1.0f, 0.8f, 1.0f)
         floorAnimator.duration = mAnimDuration.toLong()
@@ -295,7 +300,15 @@ class SmoothCheckBox @JvmOverloads constructor(
             mFloorScale = animation.animatedValue as Float
             postInvalidate()
         }
+        activeAnimators.add(floorAnimator)
         floorAnimator.start()
+    }
+
+    private val activeAnimators = mutableListOf<ValueAnimator>()
+
+    private fun cancelActiveAnimators() {
+        activeAnimators.forEach { it.cancel() }
+        activeAnimators.clear()
     }
 
     private fun drawTickDelayed() {

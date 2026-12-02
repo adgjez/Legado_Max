@@ -271,6 +271,7 @@ data class TextPage(
      * @return 字符在本页位置
      */
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
+        if (lineSize == 0) return 0 // 占位页（如内容加载中）无行可定位，避免 maxIndex=-1 越界
         var length = 0
         val maxIndex = min(lineIndex, lineSize - 1)
         for (index in 0 until maxIndex) {

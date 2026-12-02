@@ -352,6 +352,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             val name = MD5Utils.md5Encode(content) + ".mpd"
                             val file = FileUtils.createFileIfNotExist(videoTempFile, name)
                             file.writeText(content)
+                            needClearTemp = true
                             Uri.fromFile(file).toString()
                         } else {
                             NetworkUtils.getAbsoluteURL(rssArticle.link, content)
@@ -440,6 +441,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     val name = MD5Utils.md5Encode(content) + ".mpd"
                     val file = FileUtils.createFileIfNotExist(videoTempFile, name)
                     file.writeText(content)
+                    needClearTemp = true
                     Uri.fromFile(file).toString()
                 } else {
                     content
@@ -527,6 +529,10 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
+        // 先中断在途的链接解析：isLoading 在 startPlay 启动后即复位，releaseAllVideos 的
+        // if (!isLoading) 守卫拦不住"加载进行中"的销毁；不断掉的话，在途协程会对已释放
+        // 的播放器执行 setUp
+        stopLoading()
         flushReadTime()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()

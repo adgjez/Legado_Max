@@ -13,6 +13,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setToastRuleType
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.NetworkUtils
+import kotlin.jvm.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +61,10 @@ class LazyContentManager(
     val isCompleted: AtomicBoolean = AtomicBoolean(false)
 
     private val lock = Any()
+
+    /** saveToCache 成功后置位：完成态后 isFullyLoaded() 反复触发时不再重复写盘（失败不置位，允许下次重试） */
+    @Volatile
+    private var cacheSaved = false
 
     fun getPage(index: Int): PageContent? = pages[index]
 
@@ -291,12 +296,15 @@ class LazyContentManager(
 
     /**
      * 保存完整内容到缓存文件
+     * 成功后置 saved-once 标志：完成态后每次翻页经 isFullyLoaded() 触发时不再重复重写
      */
     fun saveToCache() {
+        if (cacheSaved) return
         try {
             val fullContent = getAllLoadedContent()
             if (fullContent.isNotBlank()) {
                 io.legado.app.help.book.BookHelp.saveText(book, bookChapter, fullContent)
+                cacheSaved = true
                 io.legado.app.constant.AppLog.put("懒加载: 已保存完整内容到缓存，章节${bookChapter.index}，长度=${fullContent.length}")
             }
         } catch (e: Exception) {

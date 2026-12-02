@@ -17,7 +17,8 @@ object AnalyzeByRegex {
             // 新建容器
             val info = arrayListOf<String>()
             for (groupIndex in 0..resM.groupCount()) {
-                info.add(resM.group(groupIndex)!!)
+                // 交替式正则只命中部分分支时捕获组为 null，按 getElements 的惯例兜底空串
+                info.add(resM.group(groupIndex) ?: "")
             }
             info
         } else {

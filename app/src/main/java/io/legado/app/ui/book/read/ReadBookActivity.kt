@@ -1730,12 +1730,16 @@ class ReadBookActivity :
     override fun payAction() {
         val book = ReadBook.book ?: return
         if (book.isLocal) return
-        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-        if (chapter == null) {
-            toastOnUi("no chapter")
-            return
-        }
-        alert(R.string.chapter_pay) {
+        // 主线程不做 Room 查询：IO 拉章节后回主线程再弹支付框
+        lifecycleScope.launch {
+            val chapter = withContext(IO) {
+                appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+            }
+            if (chapter == null) {
+                toastOnUi("no chapter")
+                return@launch
+            }
+            alert(R.string.chapter_pay) {
             setMessage(chapter.title)
             yesButton {
                 Coroutine.async(lifecycleScope) {
@@ -1780,6 +1784,7 @@ class ReadBookActivity :
                 }
             }
             noButton()
+        }
         }
     }
 

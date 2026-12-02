@@ -1741,6 +1741,7 @@
     <string name="video_cache_settings">Cache</string>
     <string name="video_play_cache">Cache while playing</string>
     <string name="video_play_cache_summary">Cache while playing for offline playback; off = no caching</string>
+    <string name="video_resize">Resize floating player</string>
     <string name="audio_play_cache">Cache while playing</string>
 
     <!-- Reading & Source Settings -->
