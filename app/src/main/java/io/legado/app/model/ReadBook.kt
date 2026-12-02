@@ -753,7 +753,8 @@ object ReadBook : CoroutineScope by MainScope() {
                         val paragraphs = content.split("\n").filter { it.isNotBlank() }
                         textChapter.appendContent(paragraphs)
                         AppLog.putReaderDebug("懒加载回调: 已追加到 TextChapter")
-                        kotlinx.coroutines.GlobalScope.launch(Main) {
+                        // 挂在 ReadBook 自身作用域（而非 GlobalScope）：releaseAndCancel 时随阅读态取消
+                        launch {
                             callBack?.upContent(0, false)
                         }
                     }
@@ -808,7 +809,8 @@ object ReadBook : CoroutineScope by MainScope() {
                         val paragraphs = content.split("\n").filter { it.isNotBlank() }
                         textChapter.appendContent(paragraphs)
                                 AppLog.putReaderDebug("懒加载回调: 已追加到 TextChapter")
-                                kotlinx.coroutines.GlobalScope.launch(Main) {
+                                // 挂在 ReadBook 自身作用域（而非 GlobalScope）：releaseAndCancel 时随阅读态取消
+                                launch {
                                     callBack?.upContent(0, false)
                                 }
                             }

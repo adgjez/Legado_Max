@@ -17,7 +17,6 @@ import kotlin.jvm.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.apache.commons.text.StringEscapeUtils
@@ -48,6 +47,8 @@ class LazyContentManager(
     private val contentRule: String,
     private val webJs: String?,
     private val callback: LazyContentCallback? = null,
+    // 测试缝：注入非空 fake 取页器时 loadPage 跳过真实网络拉取/解析（用于验证 CAS 并发语义）；生产调用默认 null，零影响
+    val fetchOverride: (suspend (index: Int, prevPage: PageContent) -> PageContent?)? = null,
 ) {
     val pages = ConcurrentHashMap<Int, PageContent>()
     private val loadingPages = ConcurrentHashMap<Int, AtomicBoolean>()
@@ -55,8 +56,6 @@ class LazyContentManager(
     val totalPages: AtomicInteger = AtomicInteger(-1)
 
     private var prefetchJob: Job? = null
-
-    val contentChannel = Channel<PageContent>(Channel.UNLIMITED)
 
     val isCompleted: AtomicBoolean = AtomicBoolean(false)
 
@@ -104,7 +103,6 @@ class LazyContentManager(
 
         val pageContent = PageContent(content, nextUrl)
         pages[0] = pageContent
-        contentChannel.trySend(pageContent)
 
         return pageContent
     }
@@ -192,7 +190,6 @@ class LazyContentManager(
 
                     val pageContent = PageContent(content, nextNextUrl)
                     pages[nextIdx] = pageContent
-                    contentChannel.trySend(pageContent)
 
                     AppLog.put("懒加载: 第${nextIdx + 1}页加载成功，内容长度=${content.length}")
 
@@ -212,22 +209,51 @@ class LazyContentManager(
 
         pages[index]?.let { return it }
 
-        while (isPageLoading(index)) {
-            kotlinx.coroutines.delay(50)
-        }
-
-        pages[index]?.let { return it }
-
         if (index == 0) {
             return loadInitialPage()
         }
 
-        loadingPages[index] = AtomicBoolean(true)
+        // CAS 占位：并发 loadPage（用户翻页 + 预取链）同时命中同一 index 时，
+        // 原「轮询后无条件置位」会让两个调用方都拉一遍同一 URL（双份流量/双写）。
+        // 占位成功才拉取；已在拉取则等；前占位者失败（标志复位且无产出）时 CAS 接管。
+        var owner: AtomicBoolean? = null
+        while (true) {
+            val flag = AtomicBoolean(true)
+            val prev = loadingPages.putIfAbsent(index, flag)
+            if (prev == null) {
+                owner = flag
+                break
+            }
+            // 顺序关键：先查结果——成功的前占位者在复位标志前一定已写入 pages[index]；
+            // 若先判 !prev.get() 会在成功完成瞬间误判「失败」而接管重拉（双拉回归）
+            pages[index]?.let { return it }
+            if (!prev.get()) {
+                // 前占位者已结束且未产出（失败）：CAS 接管——只有仍看到同一个旧标志对象的一方
+                // 能 replace 成功，保证至多一个接管者；输给 CAS 则回环等新接管者的标志
+                if (loadingPages.replace(index, prev, flag)) {
+                    owner = flag
+                    break
+                }
+                continue
+            }
+            kotlinx.coroutines.delay(50)
+        }
 
         return try {
             var prevPage = pages[index - 1]
             if (prevPage == null) {
                 prevPage = loadPage(index - 1) ?: return null
+            }
+
+            // 测试缝：fake 取页器接管「拉取+解析」整段（含 nextUrl 守卫——fake 数据由测试控制）；
+            // 返回 null = 本次拉取失败，finally 复位标志后由接管方重试
+            val override = fetchOverride
+            if (override != null) {
+                val fetched = override(index, prevPage)
+                if (fetched != null) {
+                    pages[index] = fetched
+                }
+                return fetched
             }
 
             val nextUrl = prevPage.nextUrl
@@ -271,20 +297,19 @@ class LazyContentManager(
 
                 val pageContent = PageContent(content, nextNextUrl)
                 pages[index] = pageContent
-                contentChannel.trySend(pageContent)
                 pageContent
             }
         } catch (e: Exception) {
             AppLog.put("加载第${index}页失败: ${e.localizedMessage}", e)
             null
         } finally {
-            loadingPages[index]?.set(false)
+            // 只复位自己拿到的标志：若已被接管方 CAS 换掉，旧标志对象成孤儿，置 false 无副作用
+            owner?.set(false)
         }
     }
 
     fun cancel() {
         prefetchJob?.cancel()
-        contentChannel.close()
     }
 
     fun hasMorePages(): Boolean {
