@@ -1,6 +1,7 @@
 package io.legado.app.model
 
 import android.content.Context
+import androidx.annotation.SuppressLint
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.legado.app.R
@@ -198,7 +199,10 @@ object AutoTaskProtocol {
      * 统一发通知入口（对齐上游）：
      * - API 33+ 未授予 POST_NOTIFICATIONS / 通知被全局关闭时提前返回 false，不谎报成功
      * - 发送异常记录日志并降级为失败
+     * - MissingPermission 豁免：上方 areNotificationsEnabled() 软检查 + try/catch(RuntimeException)
+     *   已覆盖权限拒绝/发送异常两条路径，与上游 @SuppressLint 先例一致
      */
+    @SuppressLint("MissingPermission")
     private fun postNotification(
         context: Context,
         id: Int,
