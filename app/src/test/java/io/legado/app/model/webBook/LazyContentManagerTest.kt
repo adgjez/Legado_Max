@@ -80,8 +80,8 @@ class LazyContentManagerTest {
         val r1 = j1.await()
         val r2 = j2.await()
 
-        assertNull(r1, "失败方应返回 null")
-        assertNotNull(r2, "接管方应拿到重试产物")
+        assertNull("失败方应返回 null", r1)
+        assertNotNull("接管方应拿到重试产物", r2)
         assertEquals(2, counter.get()) // 首次失败 + 接管成功
     }
 }
