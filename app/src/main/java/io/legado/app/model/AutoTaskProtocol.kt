@@ -1,7 +1,7 @@
 package io.legado.app.model
 
+import android.annotation.SuppressLint
 import android.content.Context
-import androidx.annotation.SuppressLint
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.legado.app.R
