@@ -22,12 +22,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Compile Check
-        run: ./gradlew compileDebugSources --parallel --daemon --warning-mode all
+        run: |
+          chmod +x gradlew
+          ./gradlew compileDebugSources --parallel --daemon --warning-mode all
 
       - name: Kotlin Format Check (spotless/ktlint)
         continue-on-error: true
-        run: ./gradlew spotlessCheck --parallel --daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew spotlessCheck --parallel --daemon
 
       - name: Android Lint
         continue-on-error: true
-        run: ./gradlew :app:lintAppMaxDebug --parallel --daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:lintAppMaxDebug --parallel --daemon
