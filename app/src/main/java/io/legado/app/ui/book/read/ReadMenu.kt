@@ -477,32 +477,40 @@ class ReadMenu @JvmOverloads constructor(
         tvChapterUrl.setOnLongClickListener(chapterViewLongClickListener)
         tvCustomBtn.setOnClickListener {
             val book = ReadBook.book ?: return@setOnClickListener
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-            activity?.let { activity ->
-                SourceCallBack.callBackBtn(
-                    activity,
-                    SourceCallBack.CLICK_CUSTOM_BUTTON,
-                    ReadBook.bookSource,
-                    book,
-                    chapter,
-                    BookType.text
-                )
+            val act = activity ?: return@setOnClickListener
+            // 主线程不做 Room 查询：IO 拉章节，post 回主线程执行按钮回调
+            Coroutine.async {
+                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                post {
+                    SourceCallBack.callBackBtn(
+                        act,
+                        SourceCallBack.CLICK_CUSTOM_BUTTON,
+                        ReadBook.bookSource,
+                        book,
+                        chapter,
+                        BookType.text
+                    )
+                }
             }
         }
         tvCustomBtn.setOnLongClickListener {
             val book = ReadBook.book ?: return@setOnLongClickListener true
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-            activity?.let { activity ->
-                SourceCallBack.callBackBtn(
-                    activity,
-                    SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
-                    ReadBook.bookSource,
-                    book,
-                    chapter,
-                    BookType.text
-                )
+            val act = activity ?: return@setOnLongClickListener true
+            // 同上：主线程不做 Room 查询
+            Coroutine.async {
+                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                post {
+                    SourceCallBack.callBackBtn(
+                        act,
+                        SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
+                        ReadBook.bookSource,
+                        book,
+                        chapter,
+                        BookType.text
+                    )
+                }
             }
-            true
+            return@setOnLongClickListener true
         }
         //书源操作
         tvSourceAction.onClick {
