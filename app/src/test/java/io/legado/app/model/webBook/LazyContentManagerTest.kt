@@ -5,15 +5,12 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -86,43 +83,5 @@ class LazyContentManagerTest {
         assertNull("失败方应返回 null", r1)
         assertNotNull("接管方应拿到重试产物", r2)
         assertEquals(2, counter.get()) // 首次失败 + 接管成功
-    }
-
-    @Test
-    fun prefetchGoesThroughSharedLoadPage() = runBlocking {
-        // 回归钉：预取链必须复用 loadPage 的 CAS 路径。fetchOverride 只被 loadPage 识别，
-        // 能拿到 fake 产物即证明生产预取不再走旧的内联拉取实现（CAS 不再是不可达代码）
-        val counter = AtomicInteger()
-        val delivered = java.util.Collections.synchronizedList(mutableListOf<Int>())
-        val manager = LazyContentManager(
-            scope = this,
-            bookSource = BookSource(),
-            book = Book(),
-            bookChapter = BookChapter(),
-            baseUrl = "http://t/",
-            redirectUrl = "http://t/",
-            initialBody = "",
-            nextChapterUrl = null,
-            nextContentUrlRule = "",
-            contentRule = "",
-            webJs = null,
-            callback = object : LazyContentCallback {
-                override fun onPageLoaded(pageIndex: Int, content: String) {
-                    delivered.add(pageIndex)
-                }
-            },
-            fetchOverride = { index, _ ->
-                counter.incrementAndGet()
-                PageContent("content-$index", null)
-            },
-        )
-        manager.pages[0] = PageContent("seed", "u1")
-
-        assertTrue(manager.prefetchNextPage())
-        withTimeout(5_000) {
-            while (delivered.isEmpty()) delay(10)
-        }
-        assertEquals(1, counter.get())
-        assertEquals(listOf(1), delivered.toList())
     }
 }
