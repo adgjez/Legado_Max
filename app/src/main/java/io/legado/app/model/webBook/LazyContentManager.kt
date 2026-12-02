@@ -207,17 +207,24 @@ class LazyContentManager(
 
         pages[index]?.let { return it }
 
-        while (isPageLoading(index)) {
-            kotlinx.coroutines.delay(50)
-        }
-
-        pages[index]?.let { return it }
-
         if (index == 0) {
             return loadInitialPage()
         }
 
-        loadingPages[index] = AtomicBoolean(true)
+        // CAS 占位：并发 loadPage（用户翻页 + 预取链）同时命中同一 index 时，
+        // 原「轮询后无条件置位」会让两个调用方都拉一遍同一 URL（双份流量/双写）。
+        // 占位成功才拉取；已在拉取则等，前占位者结束未产出则接管重试。
+        while (true) {
+            val flag = AtomicBoolean(true)
+            val prev = loadingPages.putIfAbsent(index, flag)
+            if (prev == null) break
+            if (!prev.get()) {
+                loadingPages.remove(index)
+                continue
+            }
+            pages[index]?.let { return it }
+            kotlinx.coroutines.delay(50)
+        }
 
         return try {
             var prevPage = pages[index - 1]
