@@ -157,11 +157,15 @@ object BookChapterList {
                         coroutineContext = currentCoroutineContext()
                     )
                     val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                    analyzeChapterList(
-                        book, urlStr, res.url,
-                        res.body!!, tocRule, listRule, bookSource, false,
-                        isFromBookInfo = isFromBookInfo
-                    ).first
+                    // 与串行分支一致：body 为 null（请求失败且异常 message 为 null）时跳过该页，
+                    // 不再用 !! 抛 NPE 掩盖原始错误
+                    res.body?.let { body ->
+                        analyzeChapterList(
+                            book, urlStr, res.url,
+                            body, tocRule, listRule, bookSource, false,
+                            isFromBookInfo = isFromBookInfo
+                        ).first
+                    } ?: emptyList()
                 }.collect {
                     chapterList.addAll(it)
                 }

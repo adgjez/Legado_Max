@@ -11,6 +11,8 @@ import io.legado.app.data.entities.BookSourceExploreLite
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssSourceLite
+import io.legado.app.data.entities.RssStar
+import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.repository.HomepageModulesRepository
 import io.legado.app.domain.gateway.HomepageModulesGateway
@@ -31,6 +33,7 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.stackTraceStr
+import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -953,6 +956,27 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     fun onAddToShelf(book: SearchBook) {
         execute {
             addToBookshelfUseCase.execute(book)
+        }
+    }
+
+    /**
+     * 将 RSS 订阅源文章加入收藏（rssStar）。
+     * IO 写入走 [execute] 链，替代 Composable 内 fire-and-forget 的匿名 MainScope（屏销毁不取消、Toast 持 context）。
+     */
+    fun onAddRssFavorite(book: SearchBook) {
+        execute {
+            appDb.rssStarDao.insert(
+                RssStar(
+                    origin = book.origin,
+                    title = book.name,
+                    link = book.bookUrl,
+                    description = book.intro,
+                    image = book.coverUrl,
+                    pubDate = book.latestChapterTitle,
+                ),
+            )
+        }.onSuccess {
+            context.toastOnUi(R.string.added_to_favorites)
         }
     }
 

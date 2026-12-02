@@ -307,9 +307,9 @@ abstract class BaseReadBookActivity :
                 }
                 AppConfig.cacheConcurrentRate = if (rate.isBlank()) null else rate
                 val start = alertDialog.findViewById<android.widget.EditText>(R.id.edit_start)
-                    ?.text?.toString()?.let { if (it.isEmpty()) 0 else it.toInt() } ?: 0
+                    ?.text?.toString()?.let { it.toIntOrNull() ?: 0 } ?: 0
                 val end = alertDialog.findViewById<android.widget.EditText>(R.id.edit_end)
-                    ?.text?.toString()?.let { if (it.isEmpty()) book.totalChapterNum else it.toInt() }
+                    ?.text?.toString()?.let { it.toIntOrNull() ?: book.totalChapterNum }
                     ?: book.totalChapterNum
                 CacheBook.start(this@BaseReadBookActivity, book, start - 1, end - 1)
                 alertDialog.hide()
@@ -349,12 +349,8 @@ abstract class BaseReadBookActivity :
             customView { alertBinding.root }
             okButton {
                 alertBinding.run {
-                    val start = editStart.text!!.toString().let {
-                        if (it.isEmpty()) 0 else it.toInt()
-                    }
-                    val num = editNum.text!!.toString().let {
-                        if (it.isEmpty()) book.totalChapterNum else it.toInt()
-                    }
+                    val start = editStart.text.toString().toIntOrNull() ?: 0
+                    val num = editNum.text.toString().toIntOrNull() ?: book.totalChapterNum
                     val enabled = srEnabled.isChecked
                     val date = startDate.text!!.toString().let {
                         if (it.isEmpty()) LocalDate.now()

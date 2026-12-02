@@ -141,6 +141,7 @@ class AnalyzeByJSoup(doc: Any) {
         val elementsList = ArrayList<Elements>()
         if (sourceRule.isCss) {
             for (ruleStr in ruleStrS) {
+                if (ruleStr.isEmpty()) continue // 空子规则（如 div&& 尾随段）跳过，避免 jsoup 空选择器异常
                 val tempS = temp.select(ruleStr)
                 elementsList.add(tempS)
                 if (tempS.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
@@ -149,7 +150,7 @@ class AnalyzeByJSoup(doc: Any) {
             }
         } else {
             for (ruleStr in ruleStrS) {
-
+                if (ruleStr.isEmpty()) continue // 空子规则（如 div&& 尾随段）跳过，避免 RuleAnalyzer.trim() 越界
                 val rsRule = RuleAnalyzer(ruleStr)
 
                 rsRule.trim()  // 修剪当前规则之前的"@"或者空白符
@@ -429,7 +430,11 @@ class AnalyzeByJSoup(doc: Any) {
                     else {
 
                         curInt =
-                            if (l.isEmpty()) null else if (curMinus) -l.toInt() else l.toInt() //当前数字
+                            if (l.isEmpty()) null
+                            else {
+                                val idx = l.toIntOrNull() ?: 0 // 超 Int 范围回退 0，避免 NFE
+                                if (curMinus) -idx else idx
+                            } //当前数字
 
                         when (rl) {
 
@@ -490,7 +495,9 @@ class AnalyzeByJSoup(doc: Any) {
 
                     if (rl == '!' || rl == '.' || rl == ':') { //分隔符或起始符
 
-                        indexDefault.add(if (curMinus) -l.toInt() else l.toInt()) // 当前数字追加到列表
+                        // 索引数字超 Int 范围时回退 0，避免整条规则解析因 NFE 失败
+                        val idx = l.toIntOrNull() ?: 0
+                        indexDefault.add(if (curMinus) -idx else idx) // 当前数字追加到列表
 
                         if (rl != ':') { //rl == '!'  || rl == '.'
                             split = rl

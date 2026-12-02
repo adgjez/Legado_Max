@@ -268,6 +268,9 @@ object ReadBook : CoroutineScope by MainScope() {
      */
     fun clearTextChapter() {
         clearExpiredChapterLoadingJob(true)
+        // 先中断进行中的懒加载预取链（挂在 GlobalScope，不取消会持续拉页并持有阅读态闭包）
+        listOfNotNull(prevTextChapter, curTextChapter, nextTextChapter)
+            .forEach { it.lazyContent?.cancel() }
         prevTextChapter = null
         curTextChapter = null
         nextTextChapter = null
