@@ -215,7 +215,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Build With Gradle
-        continue-on-error: true
+        # 构建失败必须让 job 变红：此前 continue-on-error 让 Gradle 报错被吞，
+        # 只剩 "Check Build production 找不到 apk" 这种误导性失败（12702ea 起 main 连红 3 次才发现）
         run: |
           if [ "${{ env.type }}" == 'debug' ]; then
             typeName="Debug调试包"
@@ -265,6 +266,8 @@ jobs:
           done
 
       - name: Move Missing Rules Files
+        # 构建失败时也要跑：R8 的 missing_rules.txt 正是排查构建失败的关键证据
+        if: always()
         run: |
           echo "移动missing_rules.txt文件"
           mkdir -p ${{ github.workspace }}/mapping/
@@ -273,6 +276,8 @@ jobs:
           done
 
       - name: Upload Missing Rules File To Artifact
+        # 同上：失败 run 也要把 missing_rules.txt 留成 artifact
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: legado.${{ env.product }}.${{ env.type }}.mapping.missing_rules

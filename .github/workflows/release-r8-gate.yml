@@ -1,0 +1,45 @@
+name: Release R8 Gate
+
+# 为什么单独一个 workflow：compile-fast-gate 的 pull_request.branches-ignore 按 base 分支过滤，
+# PR→main 不会触发它；test.yml 的构建 job 在 PR 上被 prepare 的 if 整链 skip。
+# 分支门禁只编 debug，R8/release 类故障（如 12702ea 引入 ktor 后 minifyAppMaxReleaseWithR8 FAILED）
+# 会一路漏到 main 才暴露，这里在 PR 阶段补一道 release 混淆构建。
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  r8:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            app/build/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Minify appMax release with R8
+        # 只跑混淆任务，不签名、不打包产物；任务名与 AGP 的 minify<Variant>WithR8 一致
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:minifyAppMaxReleaseWithR8 --parallel --daemon --warning-mode all

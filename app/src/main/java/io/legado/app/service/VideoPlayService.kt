@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
@@ -112,6 +113,23 @@ class VideoPlayService : BaseService() {
         }
     }
 
+    /**
+     * 旋转/分屏等配置变更后，悬浮窗的宽高与坐标仍是按旧屏算的（缩放只按当时 metrics 钳制一次），
+     * 会出现窗口比新屏还宽、右下角缩放手柄落在屏幕外无法拖回；这里按新 metrics 重新收口。
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::params.isInitialized || floatingView.parent == null) return
+        val dm = resources.displayMetrics
+        val maxWidth = (dm.widthPixels * 0.95f).toInt().coerceAtLeast(1)
+        val maxHeight = (dm.heightPixels * 0.95f).toInt().coerceAtLeast(1)
+        params.width = params.width.coerceIn(1, maxWidth)
+        params.height = params.height.coerceIn(1, maxHeight)
+        params.x = params.x.coerceIn(0, (dm.widthPixels - params.width).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (dm.heightPixels - params.height).coerceAtLeast(0))
+        updateViewPosition()
+    }
+
     private fun cancelAnimator() {
         animator?.cancel()
     }
@@ -136,7 +154,8 @@ class VideoPlayService : BaseService() {
         val endX = if (viewWidth == screenWidth) {
             0
         } else if (currentX + viewWidth / 2 > screenWidth / 2) {
-            screenWidth - viewWidth - 30
+            // 旋转后窗口尺寸仍是旧屏的，直接减会得到负坐标把窗口甩出屏幕（手柄不可达），夹到 0
+            (screenWidth - viewWidth - 30).coerceAtLeast(0)
         } else {
             30
         }
@@ -145,7 +164,7 @@ class VideoPlayService : BaseService() {
         if (currentY < 30) {
             endY = 30
         } else if (currentY > screenHeight - viewHeight - 60) {
-            endY = screenHeight - viewHeight - 60
+            endY = (screenHeight - viewHeight - 60).coerceAtLeast(0)
         }
         if (endY != currentY) {
             ObjectAnimator.ofInt(currentY, endY).apply {

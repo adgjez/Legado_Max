@@ -195,6 +195,9 @@ class LazyContentManager(
 
                     callback?.onPageLoaded(nextIdx, content)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 切章/退出时的主动取消：不是失败，静默结束（finally 仍会复位 loadingPages）
+                throw e
             } catch (e: Exception) {
                 AppLog.put("懒加载: 预加载失败: ${e.localizedMessage}", e)
             } finally {

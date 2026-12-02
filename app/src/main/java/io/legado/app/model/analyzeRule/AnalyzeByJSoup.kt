@@ -141,7 +141,7 @@ class AnalyzeByJSoup(doc: Any) {
         val elementsList = ArrayList<Elements>()
         if (sourceRule.isCss) {
             for (ruleStr in ruleStrS) {
-                if (ruleStr.isEmpty()) continue // 空子规则（如 div&& 尾随段）跳过，避免 jsoup 空选择器异常
+                if (ruleStr.isBlank()) continue // 空白子规则（如 "div&& " 尾随空格段）跳过，避免 jsoup 空选择器异常
                 val tempS = temp.select(ruleStr)
                 elementsList.add(tempS)
                 if (tempS.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
@@ -150,7 +150,7 @@ class AnalyzeByJSoup(doc: Any) {
             }
         } else {
             for (ruleStr in ruleStrS) {
-                if (ruleStr.isEmpty()) continue // 空子规则（如 div&& 尾随段）跳过，避免 RuleAnalyzer.trim() 越界
+                if (ruleStr.isBlank()) continue // 空白子规则（如 "div&& " 尾随空格段）跳过，避免 RuleAnalyzer.trim() 越界
                 val rsRule = RuleAnalyzer(ruleStr)
 
                 rsRule.trim()  // 修剪当前规则之前的"@"或者空白符

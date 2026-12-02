@@ -529,42 +529,42 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
-        // 先中断在途的链接解析：isLoading 在 startPlay 启动后即复位，releaseAllVideos 的
-        // if (!isLoading) 守卫拦不住"加载进行中"的销毁；不断掉的话，在途协程会对已释放
-        // 的播放器执行 setUp
+        // 先中断在途的链接解析：销毁时 if (!isLoading) 的守卫拦不住"加载进行中"的销毁；
+        // 不断掉的话，在途协程会对已释放的播放器执行 setUp
         stopLoading()
+        // 销毁是终态：isLoading 在 startPlay 的早退分支（source/videoUrl/rss/book/chapter 为空）不会复位，
+        // 不能再拿它当清理开关，否则状态复位与 mpd 临时文件删除会被永久跳过
+        isLoading = false
         flushReadTime()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
         }
         videoManager.releaseMediaPlayer()
-        if (!isLoading) {
-            // 还原所有状态
-            videoUrl = null
-            singleUrl = false
-            videoTitle = null
-            source = null
-            book = null
-            toc = null
-            chapter = null
-            volumes.clear()
-            episodes = null
-            chapterInVolumeIndex = 0
-            durVolumeIndex = 0
-            durVolume = null
-            durChapterPos = 0
-            inBookshelf = true
-            rssStar = null
-            rssRecord = null
-            danmakuStr = null
-            danmakuFile = null
-            lockCurScreen = false
-            isPortraitVideo = false
-            release()
-            if (needClearTemp) {
-                needClearTemp = false
-                FileUtils.delete(videoTempFile)
-            }
+        // 还原所有状态
+        videoUrl = null
+        singleUrl = false
+        videoTitle = null
+        source = null
+        book = null
+        toc = null
+        chapter = null
+        volumes.clear()
+        episodes = null
+        chapterInVolumeIndex = 0
+        durVolumeIndex = 0
+        durVolume = null
+        durChapterPos = 0
+        inBookshelf = true
+        rssStar = null
+        rssRecord = null
+        danmakuStr = null
+        danmakuFile = null
+        lockCurScreen = false
+        isPortraitVideo = false
+        release()
+        if (needClearTemp) {
+            needClearTemp = false
+            FileUtils.delete(videoTempFile)
         }
     }
 
