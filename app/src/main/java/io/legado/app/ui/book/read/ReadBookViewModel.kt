@@ -556,17 +556,20 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         var index: Int
         if (searchResult.isRegex) {
             val regex = Regex(searchContentQuery)
-            val matches = regex.findAll(content)
+            val matches = regex.findAll(content).toList()
+            // 陈旧结果（搜索后内容刷新/替换）：目标序号超出时收敛到最后一个现存命中，无命中时到章首
             val match = matches.elementAtOrNull(searchResult.resultCountWithinChapter)
+                ?: matches.lastOrNull()
             queryLength = match?.value?.length ?: 0
-            index = match?.range?.first ?: -1
+            index = match?.range?.first ?: 0
         } else {
-            var count = 0
-            index = content.indexOf(searchContentQuery)
-            while (count != searchResult.resultCountWithinChapter) {
-                index = content.indexOf(searchContentQuery, index + queryLength)
-                count += 1
-            }
+            // 同上：目标出现次数已不存在时落在最后一个现存出现，完全无出现时落在章首，杜绝负 index
+            index = SearchRelocator.advanceSearchIndex(
+                content,
+                searchContentQuery,
+                searchContentQuery.length,
+                searchResult.resultCountWithinChapter,
+            )
         }
         val contentPosition = index
         var pageIndex = 0
