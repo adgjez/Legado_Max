@@ -477,13 +477,13 @@ class ReadMenu @JvmOverloads constructor(
         tvChapterUrl.setOnLongClickListener(chapterViewLongClickListener)
         tvCustomBtn.setOnClickListener {
             val book = ReadBook.book ?: return@setOnClickListener
-            val activity = this.activity ?: return@setOnClickListener
+            val act = activity ?: return@setOnClickListener
             // 主线程不做 Room 查询：IO 拉章节，post 回主线程执行按钮回调
             Coroutine.async {
                 val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
                 post {
                     SourceCallBack.callBackBtn(
-                        activity,
+                        act,
                         SourceCallBack.CLICK_CUSTOM_BUTTON,
                         ReadBook.bookSource,
                         book,
@@ -495,13 +495,13 @@ class ReadMenu @JvmOverloads constructor(
         }
         tvCustomBtn.setOnLongClickListener {
             val book = ReadBook.book ?: return@setOnLongClickListener true
-            val activity = this.activity ?: return@setOnLongClickListener true
+            val act = activity ?: return@setOnLongClickListener true
             // 同上：主线程不做 Room 查询
             Coroutine.async {
                 val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
                 post {
                     SourceCallBack.callBackBtn(
-                        activity,
+                        act,
                         SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
                         ReadBook.bookSource,
                         book,
