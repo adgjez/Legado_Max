@@ -556,8 +556,10 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         var index: Int
         if (searchResult.isRegex) {
             val regex = Regex(searchContentQuery)
-            // 惰性匹配：新鲜态只消耗到目标序号（O(target)，与原始行为一致，不再物化全章命中列表）；
-            // 陈旧态（搜索后内容刷新/替换、目标序号超出）才全扫收敛到最后一个现存命中，无命中时到章首
+            // 惰性匹配：新鲜态只消耗到目标序号（O(target)，不物化全章命中列表）；
+            // 陈旧态（搜索后内容刷新/替换、目标序号超出）时 drop 耗尽、lastOrNull 无剩余 → 落章首。
+            // 注：lazy sequence 迭代器状态共享，无法回头扫「最后一个现存命中」（需全物化，退回 O(全部)），
+            // 故陈旧态语义为「安全落到章首」；两者（regex/plain）都杜绝负 index 漂移。
             val matches = regex.findAll(content)
             val target = searchResult.resultCountWithinChapter
             val match = matches.drop(target).firstOrNull() ?: matches.lastOrNull()
