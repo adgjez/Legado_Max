@@ -7,10 +7,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertSame
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
@@ -21,6 +21,7 @@ import org.junit.Test
  * 2. 首个拉取者失败（返回 null）时，等待方接管重试而不是空等。
  *
  * runTest 单线程调度器在 delay 挂起点交替两个协程，窗口确定、无竞态抖动。
+ * 注：fake 取页器完全绕开 AnalyzeUrl/规则引擎，实体用默认实例即可，不依赖字段值。
  */
 class LazyContentManagerTest {
 
@@ -29,9 +30,9 @@ class LazyContentManagerTest {
         fetcher: suspend (index: Int, prevPage: PageContent) -> PageContent?
     ): LazyContentManager = LazyContentManager(
         scope = scope,
-        bookSource = BookSource().apply { name = "t" },
-        book = Book().apply { bookUrl = "http://t/book" },
-        bookChapter = BookChapter().apply { bookUrl = "http://t/book"; name = "c" },
+        bookSource = BookSource(),
+        book = Book(),
+        bookChapter = BookChapter(),
         baseUrl = "http://t/",
         redirectUrl = "http://t/",
         initialBody = "",
@@ -60,8 +61,8 @@ class LazyContentManagerTest {
 
         assertNotNull(r1)
         assertSame(r1, r2) // 同一页对象，来自同一份拉取
-        assertEquals(1, counter.get(), "只有一个调用方执行拉取")
-        assertEquals(r1, manager.pages[1])
+        assertEquals(1, counter.get()) // 只有一个调用方执行拉取
+        assertSame(r1, manager.pages[1])
     }
 
     @Test
@@ -81,6 +82,6 @@ class LazyContentManagerTest {
 
         assertNull(r1, "失败方应返回 null")
         assertNotNull(r2, "接管方应拿到重试产物")
-        assertEquals(2, counter.get(), "拉取恰好两次（首次失败 + 接管成功）")
+        assertEquals(2, counter.get()) // 首次失败 + 接管成功
     }
 }
