@@ -1,10 +1,12 @@
 package io.legado.app.model
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.legado.app.R
 import io.legado.app.constant.AppConst
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -189,8 +191,32 @@ object AutoTaskProtocol {
             .setOnlyAlertOnce(true)
             .setPriority(priority)
             .build()
-        NotificationManagerCompat.from(context).notify(notifyId, notification)
-        return "通知: $title"
+        val posted = postNotification(context, notifyId, notification)
+        return if (posted) "通知: $title" else "通知已跳过：通知权限未开启"
+    }
+
+    /**
+     * 统一发通知入口（对齐上游）：
+     * - API 33+ 未授予 POST_NOTIFICATIONS / 通知被全局关闭时提前返回 false，不谎报成功
+     * - 发送异常记录日志并降级为失败
+     * - MissingPermission 豁免：上方 areNotificationsEnabled() 软检查 + try/catch(RuntimeException)
+     *   已覆盖权限拒绝/发送异常两条路径，与上游 @SuppressLint 先例一致
+     */
+    @SuppressLint("MissingPermission")
+    private fun postNotification(
+        context: Context,
+        id: Int,
+        notification: android.app.Notification,
+    ): Boolean {
+        return try {
+            val manager = NotificationManagerCompat.from(context)
+            if (!manager.areNotificationsEnabled()) return false
+            manager.notify(id, notification)
+            true
+        } catch (error: RuntimeException) {
+            AppLog.put("自动任务通知失败", error)
+            false
+        }
     }
 
     private fun notifyBookUpdate(
@@ -220,7 +246,7 @@ object AutoTaskProtocol {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        NotificationManagerCompat.from(context).notify(notifyId, notification)
+        postNotification(context, notifyId, notification)
     }
 
     private fun buildSummary(
