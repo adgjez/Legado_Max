@@ -45,4 +45,4 @@ jobs:
       - name: Run Compile Check
         run: |
           chmod +x gradlew
-          ./gradlew compileDebugSources --parallel --daemon --warning-mode all
+          ./gradlew compileDebugSources compileAppMaxDebugUnitTestKotlin --parallel --daemon --warning-mode all
