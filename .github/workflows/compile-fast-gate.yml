@@ -55,4 +55,5 @@ jobs:
             --tests "io.legado.app.model.webBook.LazyContentManagerTest" \
             --tests "io.legado.app.model.analyzeRule.AnalyzeByRegexGroupFallbackTest" \
             --tests "io.legado.app.model.analyzeRule.AnalyzeByJSoupEmptySubRuleTest" \
+            --tests "io.legado.app.ui.book.read.SearchRelocatorTest" \
             --daemon

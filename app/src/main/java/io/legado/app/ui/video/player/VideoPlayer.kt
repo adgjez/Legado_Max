@@ -756,7 +756,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
     override fun getGSYVideoManager(): ExoVideoManager = VideoPlay.videoManager.apply { initContext(context.applicationContext) }
     public override fun backFromFull(context: Context?): Boolean = VideoPlay.backFromWindowFull(context)
     override fun releaseVideos() {
-        VideoPlay.releaseAllVideos()
+        // 同上：非当前持有者的销毁只跳过全局清理
+        VideoPlay.releaseAllVideos(this)
     }
 
     override fun getFullId(): Int = ExoVideoManager.FULLSCREEN_ID

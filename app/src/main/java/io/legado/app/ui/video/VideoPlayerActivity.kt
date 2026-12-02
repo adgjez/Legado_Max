@@ -206,7 +206,10 @@ class VideoPlayerActivity :
         currentInstance = WeakReference(this)
         playerView.enlargeImageRes = R.drawable.ic_fullscreen
         isNew = intent.getBooleanExtra("isNew", true)
-        if (isNew) {
+        if (isNew || !VideoPlay.hasPlayState()) {
+            // isNew=false 但交接态已被消费（字体/密度变化导致系统重建、或旧版本遗留 intent）：
+            // clone 会拿不到状态 → 播放器无 URL，GSY prepare() 静默返回，表现为黑屏空转；
+            // 这里回退到按 intent extras 重建完整会话（悬浮窗交接时服务会带上这些 extras）
             startNewSession()
         } else {
             VideoPlay.clonePlayState(playerView)

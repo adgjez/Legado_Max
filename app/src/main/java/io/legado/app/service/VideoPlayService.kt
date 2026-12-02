@@ -44,6 +44,7 @@ import io.legado.app.constant.NotificationId
 import io.legado.app.help.MediaHelp
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
+import io.legado.app.help.source.getSourceType
 import io.legado.app.ui.video.player.FloatingPlayer
 import io.legado.app.model.VideoPlay
 import io.legado.app.receiver.MediaButtonReceiver
@@ -631,6 +632,15 @@ class VideoPlayService : BaseService() {
         val fullscreenIntent = Intent(this, VideoPlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("isNew", false)
+            // 交接态可能被系统重建消费掉（字体/密度变化），带上重建所需 extras，
+            // 让 Activity 能回退到完整会话而不是空白播放器
+            putExtra("videoUrl", if (VideoPlay.singleUrl) VideoPlay.videoUrl else null)
+            putExtra("videoTitle", VideoPlay.videoTitle)
+            putExtra("sourceKey", VideoPlay.source?.getKey())
+            VideoPlay.source?.let { putExtra("sourceType", it.getSourceType()) }
+            putExtra("bookUrl", VideoPlay.book?.bookUrl)
+            putExtra("record", VideoPlay.rssStar?.link ?: VideoPlay.rssRecord?.record)
+            putExtra("inBookshelf", VideoPlay.inBookshelf)
         }
         startActivity(fullscreenIntent)
         playerView.needDestroy = false

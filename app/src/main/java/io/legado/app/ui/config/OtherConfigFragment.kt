@@ -54,6 +54,7 @@ import io.legado.app.utils.removePref
 import io.legado.app.utils.restart
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 
 /**
@@ -526,7 +527,8 @@ class OtherConfigFragment : PreferenceFragment(),
         alert(getString(R.string.js_source_api_token_title)) {
             val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
                 editView.hint = getString(R.string.js_source_api_token_title)
-                editView.setText(AppConfig.jsSourceApiToken)
+                // 没有令牌时预填 128bit 随机值：直接点确定也能得到一个不可枚举的强令牌
+                editView.setText(AppConfig.jsSourceApiToken ?: generateAccessToken())
             }
             customView { alertBinding.root }
             okButton {
@@ -534,12 +536,22 @@ class OtherConfigFragment : PreferenceFragment(),
                 if (token.isNullOrBlank()) {
                     removePref(PreferKey.jsSourceApiToken)
                 } else {
+                    if (token.length < 12) {
+                        toastOnUi(getString(R.string.js_source_api_token_too_short))
+                    }
                     AppConfig.jsSourceApiToken = token
                 }
                 upMcpTokenSummary()
             }
             cancelButton()
         }
+    }
+
+    /** 128bit 随机令牌（32 位十六进制）：避免用户手填 123456 被枚举 */
+    private fun generateAccessToken(): String {
+        val bytes = ByteArray(16)
+        java.security.SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun upMcpTokenSummary() {

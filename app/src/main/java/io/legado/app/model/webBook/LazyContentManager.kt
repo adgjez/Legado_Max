@@ -61,9 +61,11 @@ class LazyContentManager(
 
     private val lock = Any()
 
-    /** saveToCache 成功后置位：完成态后 isFullyLoaded() 反复触发时不再重复写盘（失败不置位，允许下次重试） */
-    @Volatile
-    private var cacheSaved = false
+    /**
+     * saveToCache 的"已保存"位：IO 线程的预取完成回调与 UI 线程的 isFullyLoaded() 可能同时触发，
+     * 用 CAS 抢占，避免两个线程同时写同一章节缓存文件；失败/空内容时复位，允许下次重试。
+     */
+    private val cacheSaved = AtomicBoolean(false)
 
     fun getPage(index: Int): PageContent? = pages[index]
 
@@ -327,15 +329,17 @@ class LazyContentManager(
      * 成功后置 saved-once 标志：完成态后每次翻页经 isFullyLoaded() 触发时不再重复重写
      */
     fun saveToCache() {
-        if (cacheSaved) return
+        if (!cacheSaved.compareAndSet(false, true)) return
         try {
             val fullContent = getAllLoadedContent()
             if (fullContent.isNotBlank()) {
                 io.legado.app.help.book.BookHelp.saveText(book, bookChapter, fullContent)
-                cacheSaved = true
                 io.legado.app.constant.AppLog.put("懒加载: 已保存完整内容到缓存，章节${bookChapter.index}，长度=${fullContent.length}")
+            } else {
+                cacheSaved.set(false)
             }
         } catch (e: Exception) {
+            cacheSaved.set(false)
             io.legado.app.constant.AppLog.put("懒加载保存缓存失败: ${e.localizedMessage}", e)
         }
     }

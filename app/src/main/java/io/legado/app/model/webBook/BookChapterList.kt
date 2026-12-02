@@ -165,7 +165,11 @@ object BookChapterList {
                             body, tocRule, listRule, bookSource, false,
                             isFromBookInfo = isFromBookInfo
                         ).first
-                    } ?: emptyList()
+                    } ?: run {
+                        // 并发多页目录里某页空体：跳过但留下证据，避免"缺章且无任何提示"的静默数据风险
+                        AppLog.put("目录页解析为空已跳过: $urlStr")
+                        emptyList()
+                    }
                 }.collect {
                     chapterList.addAll(it)
                 }

@@ -327,6 +327,8 @@ class ReadAloudActivity : BaseActivity<ActivityReadAloudBinding>(imageBg = false
             val totalChapters = appDb.bookChapterDao.getChapterCount(book.bookUrl)
             val remainingChapters = totalChapters - currentChapterIndex
             withContext(Dispatchers.Main) {
+                // 页面已结束/销毁时不再弹窗（lifecycleScope 只覆盖 destroy 取消）
+                if (isFinishing || isDestroyed) return@withContext
                 // 显示输入对话框
                 val inputEdit = android.widget.EditText(this@ReadAloudActivity).apply {
                     hint = "剩余 $remainingChapters 章"

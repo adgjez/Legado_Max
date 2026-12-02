@@ -87,6 +87,8 @@ class SmoothCheckBox @JvmOverloads constructor(
     }
 
     override fun setChecked(checked: Boolean) {
+        // 列表复用/程序化置位时，在途动画会继续写 mScaleVal/mFloorColor 覆盖 reset 结果
+        cancelActiveAnimators()
         mChecked = checked
         reset()
         invalidate()

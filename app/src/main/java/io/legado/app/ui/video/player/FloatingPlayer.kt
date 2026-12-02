@@ -121,7 +121,8 @@ class FloatingPlayer : StandardGSYVideoPlayer {
     /**********以下重载GSYVideoPlayer的GSYVideoViewBridge相关实现***********/
     override fun getGSYVideoManager(): ExoVideoManager = VideoPlay.videoManager.apply { initContext(context.applicationContext) }
     override fun releaseVideos() {
-        VideoPlay.releaseAllVideos()
+        // 带上自身作为持有者：交接期间旧视图的销毁不能清掉新持有者的全局播放态
+        VideoPlay.releaseAllVideos(this)
     }
     override fun getFullId(): Int = ExoVideoManager.FULLSCREEN_ID
 

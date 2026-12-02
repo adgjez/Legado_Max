@@ -53,8 +53,8 @@ internal object AutoTaskProcessDiagnostics {
     }
 
     private fun recordHistoricalExits(context: Context) {
-        // getHistoricalProcessExitReasons/ApplicationExitInfo 为 API 30+；低版本直接跳过
-        // （原 try/catch(Throwable) 兜底在 API<30 只会白吞一次 NoSuchMethodError）
+        // getHistoricalProcessExitReasons/ApplicationExitInfo 为 API 30+；方法内显式版本判断是
+        // lint(NewApi) 需要的（跨方法不推断），低版本直接跳过（调用方已有一层同条件判断）
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             val manager = context.getSystemService(ActivityManager::class.java) ?: return
