@@ -1,9 +1,6 @@
 package io.legado.app.service
 
 import android.app.AlarmManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -11,8 +8,6 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import io.legado.app.R
-import io.legado.app.constant.AppConst
 import io.legado.app.constant.IntentAction
 import io.legado.app.constant.PreferKey
 import io.legado.app.model.AutoTask
@@ -219,16 +214,8 @@ internal object AutoTaskScheduler {
     }
 
     private fun startForeground(context: Context, action: String, scheduledAt: Long = 0, recovery: Boolean = false) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager?.getNotificationChannel(AppConst.channelIdWeb) == null) {
-            manager?.createNotificationChannel(NotificationChannel(AppConst.channelIdWeb,
-                context.getString(R.string.web_service), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                enableLights(false)
-                enableVibration(false)
-                setSound(null, null)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            })
-        }
+        // web 通知频道由 App.createNotificationChannels() 在启动时统一创建（含 SDK 守卫），
+        // 此处不再重复创建：原代码在 API 23-25 设备会因 NotificationChannel 是 API 26+ 直接崩。
         // Unlike the old getService/startService path, explicitly request foreground execution.
         ContextCompat.startForegroundService(context, Intent(context, AutoTaskService::class.java).apply {
             this.action = action
