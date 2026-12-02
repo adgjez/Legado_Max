@@ -176,7 +176,7 @@ class VideoPlayerActivity :
     private val tocActivityResult = registerForActivityResult(TocActivityResult()) {
         it?.let {
             if (it[2] as Boolean) {
-                VideoPlay.chapterInVolumeIndex = it[0] as Int
+                // it[0] 为书籍流字段（durChapterIndex），视频播放用不到；章节在卷内位置取 it[4]
                 val durChapterPos = it[1] as Int
                 VideoPlay.durVolumeIndex = it[3] as Int
                 VideoPlay.chapterInVolumeIndex = it[4] as Int
