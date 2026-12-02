@@ -556,10 +556,11 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         var index: Int
         if (searchResult.isRegex) {
             val regex = Regex(searchContentQuery)
-            val matches = regex.findAll(content).toList()
-            // 陈旧结果（搜索后内容刷新/替换）：目标序号超出时收敛到最后一个现存命中，无命中时到章首
-            val match = matches.elementAtOrNull(searchResult.resultCountWithinChapter)
-                ?: matches.lastOrNull()
+            // 惰性匹配：新鲜态只消耗到目标序号（O(target)，与原始行为一致，不再物化全章命中列表）；
+            // 陈旧态（搜索后内容刷新/替换、目标序号超出）才全扫收敛到最后一个现存命中，无命中时到章首
+            val matches = regex.findAll(content)
+            val target = searchResult.resultCountWithinChapter
+            val match = matches.drop(target).firstOrNull() ?: matches.lastOrNull()
             queryLength = match?.value?.length ?: 0
             index = match?.range?.first ?: 0
         } else {

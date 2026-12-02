@@ -17,7 +17,6 @@ import kotlin.jvm.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.apache.commons.text.StringEscapeUtils
@@ -55,8 +54,6 @@ class LazyContentManager(
     val totalPages: AtomicInteger = AtomicInteger(-1)
 
     private var prefetchJob: Job? = null
-
-    val contentChannel = Channel<PageContent>(Channel.UNLIMITED)
 
     val isCompleted: AtomicBoolean = AtomicBoolean(false)
 
@@ -104,7 +101,6 @@ class LazyContentManager(
 
         val pageContent = PageContent(content, nextUrl)
         pages[0] = pageContent
-        contentChannel.trySend(pageContent)
 
         return pageContent
     }
@@ -192,7 +188,6 @@ class LazyContentManager(
 
                     val pageContent = PageContent(content, nextNextUrl)
                     pages[nextIdx] = pageContent
-                    contentChannel.trySend(pageContent)
 
                     AppLog.put("懒加载: 第${nextIdx + 1}页加载成功，内容长度=${content.length}")
 
@@ -271,7 +266,6 @@ class LazyContentManager(
 
                 val pageContent = PageContent(content, nextNextUrl)
                 pages[index] = pageContent
-                contentChannel.trySend(pageContent)
                 pageContent
             }
         } catch (e: Exception) {
@@ -284,7 +278,6 @@ class LazyContentManager(
 
     fun cancel() {
         prefetchJob?.cancel()
-        contentChannel.close()
     }
 
     fun hasMorePages(): Boolean {
