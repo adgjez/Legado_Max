@@ -1326,6 +1326,9 @@ object ReadBook : CoroutineScope by MainScope() {
     fun unregister(cb: CallBack) {
         if (callBack === cb) {
             callBack = null
+            // 退出阅读界面时释放上个会话的排版对象（cur/prev/nextTextChapter，各含整章行布局，
+            // 数 MB 级）：单例只保留进度等标量值，重进阅读页会按书源/缓存重新排版。
+            clearTextChapter()
         }
         releaseAndCancel()
     }
