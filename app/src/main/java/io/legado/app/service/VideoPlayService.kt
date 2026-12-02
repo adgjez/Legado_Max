@@ -631,6 +631,8 @@ class VideoPlayService : BaseService() {
     override fun onDestroy() {
         super.onDestroy()
         VideoPlay.saveRead()
+        // 悬浮窗链路终点：清播放态静态引用（交接产物），防销毁后的 Activity/视图被 VideoPlay 静态面持有
+        VideoPlay.clearPlayState()
         try {
             if (::windowManager.isInitialized && floatingView.parent != null) {
                 windowManager.removeView(floatingView)

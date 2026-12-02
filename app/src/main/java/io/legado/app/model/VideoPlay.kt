@@ -614,6 +614,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             is VideoPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
             is FloatingPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
         }
+        // 交接完成：新视图已拿到状态，立即清掉旧视图引用——
+        // sSwitchVideo/sMediaPlayerListener 是 app 生命周期静态面，不清会持有已销毁 Activity 的视图（LeakCanary 实锤）
+        clearPlayState()
+    }
+
+    /** 清播放态静态引用（交接终点/悬浮窗销毁时调用） */
+    fun clearPlayState() {
+        sSwitchVideo = null
+        sMediaPlayerListener = null
     }
 
     fun release() {
