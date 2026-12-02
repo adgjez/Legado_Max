@@ -3,8 +3,13 @@ name: Release R8 Gate
 # 为什么单独一个 workflow：compile-fast-gate 的 pull_request.branches-ignore 按 base 分支过滤，
 # PR→main 不会触发它；test.yml 的构建 job 在 PR 上被 prepare 的 if 整链 skip。
 # 分支门禁只编 debug，R8/release 类故障（如 12702ea 引入 ktor 后 minifyAppMaxReleaseWithR8 FAILED）
-# 会一路漏到 main 才暴露，这里在 PR 阶段补一道 release 混淆构建。
+# 会一路漏到 main 才暴露，这里补一道 release 混淆构建。
+#
+# 注意：新增的 workflow 文件不会在 PR 上运行（GitHub 对 pull_request 只跑默认分支上的 workflow），
+# 因此在合并进 main 之前，靠 push 到特性分支来验证它本身是否可用。
 on:
+  push:
+    branches-ignore: [main]
   pull_request:
     branches: [main]
 
