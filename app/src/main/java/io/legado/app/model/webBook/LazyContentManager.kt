@@ -17,7 +17,6 @@ import kotlin.jvm.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.apache.commons.text.StringEscapeUtils
 import java.util.concurrent.ConcurrentHashMap
@@ -56,6 +55,9 @@ class LazyContentManager(
     val totalPages: AtomicInteger = AtomicInteger(-1)
 
     private var prefetchJob: Job? = null
+
+    /** 已回调给排版的页号：同一 index 只 append 一次（CAS 等待方拿到同一份 PageContent 时不再重复追加） */
+    private val deliveredPages = ConcurrentHashMap.newKeySet<Int>()
 
     val isCompleted: AtomicBoolean = AtomicBoolean(false)
 
@@ -110,100 +112,29 @@ class LazyContentManager(
     }
 
     fun prefetchNextPage(): Boolean {
+        // 同一时刻只跑一个预取任务：高频触发时不再「取消在途→重拉」（旧实现靠 loadingPages 预占位达到同样效果）
+        if (prefetchJob?.isActive == true) return false
         val nextIdx: Int
         synchronized(lock) {
             nextIdx = getNextPageToLoad()
             if (nextIdx < 0) return false
-            loadingPages[nextIdx] = AtomicBoolean(true)
         }
 
         AppLog.put("懒加载: 开始预加载第${nextIdx + 1}页")
         callback?.onPageLoading(nextIdx)
 
-        prefetchJob?.cancel()
         prefetchJob = kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
             try {
-                val currentIdx = nextIdx - 1
-                val currentPage = pages[currentIdx] ?: return@launch
-                val nextUrl = currentPage.nextUrl
-
-                if (nextUrl.isNullOrBlank()) {
-                    AppLog.put("懒加载: 无下一页URL，标记完成")
-                    isCompleted.set(true)
-                    saveToCache()
-                    totalPages.set(currentIdx + 1)
-                    return@launch
-                }
-
-                if (!nextChapterUrl.isNullOrEmpty() &&
-                    NetworkUtils.getAbsoluteURL(redirectUrl, nextUrl) ==
-                    NetworkUtils.getAbsoluteURL(redirectUrl, nextChapterUrl)
-                ) {
-                    AppLog.put("懒加载: 下一页URL等于下一章URL，标记完成")
-                    isCompleted.set(true)
-                    saveToCache()
-                    totalPages.set(currentIdx + 1)
-                    return@launch
-                }
-
-                ensureActive()
-
-                AppLog.put("懒加载: 请求第${nextIdx + 1}页 URL: $nextUrl")
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl = nextUrl,
-                    source = bookSource,
-                    ruleData = book,
-                    coroutineContext = kotlin.coroutines.coroutineContext,
-                )
-                val res = analyzeUrl.getStrResponseAwait(jsStr = webJs)
-
-                res.body?.let { body ->
-                    val analyzeRule = AnalyzeRule(book, bookSource)
-                    analyzeRule.setContent(body, nextUrl)
-                    val rUrl = analyzeRule.setRedirectUrl(res.url)
-                    analyzeRule.setToastRuleType("CONTENT")
-
-                    var content = analyzeRule.getString(contentRule, unescape = false)
-
-                    if (!book.isAudio && !book.isVideo) {
-                        val useHtmlMap = mutableMapOf<String, String>()
-                        if (AppConfig.adaptSpecialStyle) {
-                            content = AppPattern.useHtmlRegex.replace(content) { matchResult ->
-                                val placeholder = "{usehtml_${useHtmlMap.size}}"
-                                useHtmlMap[placeholder] = matchResult.value
-                                placeholder
-                            }
-                        }
-                        // 保留空行：网页正文的连续换行在这里决定留不留（关闭该开关时会被压平）
-                        content = HtmlFormatter.formatKeepImg(content, rUrl, AppConfig.keepBlankLine)
-                        if (content.indexOf('&') > -1) {
-                            content = StringEscapeUtils.unescapeHtml4(content)
-                        }
-                        useHtmlMap.forEach { (placeholder, originalContent) ->
-                            content = content.replace(placeholder, originalContent)
-                        }
-                    }
-
-                    val nextNextUrl = if (nextContentUrlRule.isNotBlank()) {
-                        analyzeRule.getStringList(nextContentUrlRule, isUrl = true)?.firstOrNull()
-                    } else {
-                        null
-                    }
-
-                    val pageContent = PageContent(content, nextNextUrl)
-                    pages[nextIdx] = pageContent
-
-                    AppLog.put("懒加载: 第${nextIdx + 1}页加载成功，内容长度=${content.length}")
-
-                    callback?.onPageLoaded(nextIdx, content)
-                }
+                // 拉取/占位/解析统一走 loadPage：CAS 保证同一 index 至多一个拉取者
+                // （用户翻页按需取页与预取链并发时同样成立），这里只负责把新页追加进排版
+                val pageContent = loadPage(nextIdx) ?: return@launch
+                if (!deliveredPages.add(nextIdx)) return@launch
+                AppLog.put("懒加载: 第${nextIdx + 1}页加载成功，内容长度=${pageContent.content.length}")
+                callback?.onPageLoaded(nextIdx, pageContent.content)
             } catch (e: kotlinx.coroutines.CancellationException) {
-                // 切章/退出时的主动取消：不是失败，静默结束（finally 仍会复位 loadingPages）
                 throw e
             } catch (e: Exception) {
                 AppLog.put("懒加载: 预加载失败: ${e.localizedMessage}", e)
-            } finally {
-                loadingPages[nextIdx]?.set(false)
             }
         }
         return true
@@ -279,6 +210,7 @@ class LazyContentManager(
                 return null
             }
 
+            AppLog.put("懒加载: 请求第${index + 1}页 URL: $nextUrl")
             val analyzeUrl = AnalyzeUrl(
                 mUrl = nextUrl,
                 source = bookSource,
@@ -290,10 +222,28 @@ class LazyContentManager(
             res.body?.let { body ->
                 val analyzeRule = AnalyzeRule(book, bookSource)
                 analyzeRule.setContent(body, nextUrl)
-                analyzeRule.setRedirectUrl(res.url)
+                val rUrl = analyzeRule.setRedirectUrl(res.url)
                 analyzeRule.setToastRuleType("CONTENT")
 
-                val content = analyzeRule.getString(contentRule, unescape = false)
+                var content = analyzeRule.getString(contentRule, unescape = false)
+                if (!book.isAudio && !book.isVideo) {
+                    // 与原 prefetch 路径保持一致的网页正文处理（特殊样式占位、保留空行、HTML 实体）
+                    val useHtmlMap = mutableMapOf<String, String>()
+                    if (AppConfig.adaptSpecialStyle) {
+                        content = AppPattern.useHtmlRegex.replace(content) { matchResult ->
+                            val placeholder = "{usehtml_${useHtmlMap.size}}"
+                            useHtmlMap[placeholder] = matchResult.value
+                            placeholder
+                        }
+                    }
+                    content = HtmlFormatter.formatKeepImg(content, rUrl, AppConfig.keepBlankLine)
+                    if (content.indexOf('&') > -1) {
+                        content = StringEscapeUtils.unescapeHtml4(content)
+                    }
+                    useHtmlMap.forEach { (placeholder, originalContent) ->
+                        content = content.replace(placeholder, originalContent)
+                    }
+                }
                 val nextNextUrl = if (nextContentUrlRule.isNotBlank()) {
                     analyzeRule.getStringList(nextContentUrlRule, isUrl = true)?.firstOrNull()
                 } else {
@@ -304,6 +254,9 @@ class LazyContentManager(
                 pages[index] = pageContent
                 pageContent
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 切章/退出时的主动取消：不是失败，静默结束（finally 仍会复位占位标志）
+            throw e
         } catch (e: Exception) {
             AppLog.put("加载第${index}页失败: ${e.localizedMessage}", e)
             null
