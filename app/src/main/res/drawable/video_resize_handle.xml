@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 悬浮小窗右下角缩放手柄：对角抓握纹理，暗示可拖拽调整窗口大小 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21,14 L21,21 L14,21 Z" />
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17,17 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20.2,13.8 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13.8,20.2 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+</vector>

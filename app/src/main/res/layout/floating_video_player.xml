@@ -7,4 +7,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center" />
+
+    <!-- 右下角缩放手柄：拖动它调整悬浮窗大小（左上角固定，向右下生长） -->
+    <ImageView
+        android:id="@+id/resize_handle"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|end"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/video_resize"
+        android:padding="8dp"
+        android:src="@drawable/video_resize_handle" />
+
 </FrameLayout>
