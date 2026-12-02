@@ -22,7 +22,9 @@ import io.legado.app.help.IntentData
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.CheckSource
+import io.legado.app.model.CheckSourceResult
 import io.legado.app.model.CheckSourceResultEvent
+import io.legado.app.model.CheckSourceStatus
 import io.legado.app.model.Debug
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.source.manage.BookSourceActivity
@@ -84,8 +86,15 @@ class CheckSourceService : BaseService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            IntentAction.start -> IntentData.get<List<String>>("checkSourceSelectedIds")?.let {
-                check(it)
+            IntentAction.start -> {
+                val sessionId = intent.getLongExtra(CheckSource.EXTRA_SESSION_ID, 0L)
+                val key = if (sessionId == 0L) {
+                    "checkSourceSelectedIds"
+                } else {
+                    intent.getStringExtra(CheckSource.EXTRA_SELECTED_SOURCES_KEY)
+                        ?: "checkSourceSelectedIds"
+                }
+                IntentData.get<List<String>>(key)?.let { check(it, sessionId) }
             }
 
             IntentAction.resume -> upNotification()
@@ -102,10 +111,13 @@ class CheckSourceService : BaseService() {
         notificationManager.cancel(NotificationId.CheckSourceService)
     }
 
-    private fun check(ids: List<String>) {
+    private fun check(ids: List<String>, sessionId: Long) {
         if (checkJob?.isActive == true) {
             toastOnUi("已有书源在校验,等完成后再试")
             return
+        }
+        if (sessionId != 0L) {
+            Debug.markCheckServiceStarted(sessionId)
         }
         checkJob = lifecycleScope.launch(searchCoroutine) {
             flow {
@@ -120,7 +132,7 @@ class CheckSourceService : BaseService() {
                 notificationMsg = getString(R.string.progress_show, "", 0, originSize)
                 upNotification()
             }.onEachParallel(threadCount) {
-                val result = checkSource(it)
+                val result = checkSource(it, sessionId)
                 postEventOrderly(EventBus.CHECK_SOURCE_RESULT, result)
             }.onEach {
                 finishCount++
@@ -133,23 +145,35 @@ class CheckSourceService : BaseService() {
                 upNotification()
                 appDb.bookSourceDao.update(it)
             }.onCompletion {
+                if (sessionId != 0L) {
+                    Debug.finishChecking(sessionId)
+                }
                 stopSelf()
             }.collect()
         }
     }
 
-    private suspend fun checkSource(source: BookSource): CheckSourceResultEvent {
+    private suspend fun checkSource(source: BookSource, sessionId: Long): CheckSourceResultEvent {
         var isSuccess = false
         var errorMessage: String? = null
         var errorType = "NONE"
 
         kotlin.runCatching {
             withTimeout(CheckSource.timeout) {
-                doCheckSource(source)
+                doCheckSource(source, sessionId)
             }
         }.onSuccess {
             isSuccess = true
-            Debug.updateFinalMessage(source.bookSourceUrl, "校验成功")
+            if (sessionId != 0L) {
+                Debug.updateFinalMessage(sessionId, source.bookSourceUrl, "校验成功")
+                Debug.recordCheckResult(
+                    sessionId,
+                    source.bookSourceUrl,
+                    CheckSourceResult(CheckSourceStatus.PASSED)
+                )
+            } else {
+                Debug.updateFinalMessage(source.bookSourceUrl, "校验成功")
+            }
         }.onFailure {
             currentCoroutineContext().ensureActive()
             when (it) {
@@ -173,9 +197,23 @@ class CheckSourceService : BaseService() {
             if (CheckSource.wSourceComment) {
                 source.addErrorComment(it)
             }
-            Debug.updateFinalMessage(source.bookSourceUrl, "校验失败:${errorMessage}")
+            val failMessage = "校验失败:${errorMessage}"
+            if (sessionId != 0L) {
+                Debug.updateFinalMessage(sessionId, source.bookSourceUrl, failMessage)
+                Debug.recordCheckResult(
+                    sessionId,
+                    source.bookSourceUrl,
+                    CheckSourceResult(CheckSourceStatus.FAILED, detail = "$errorType:${errorMessage}")
+                )
+            } else {
+                Debug.updateFinalMessage(source.bookSourceUrl, failMessage)
+            }
         }
-        source.respondTime = Debug.getRespondTime(source.bookSourceUrl)
+        source.respondTime = if (sessionId != 0L) {
+            Debug.getRespondTime(sessionId, source.bookSourceUrl, isSuccess)
+        } else {
+            Debug.getRespondTime(source.bookSourceUrl)
+        }
 
         val finalMessage = Debug.debugMessageMap[source.bookSourceUrl]
             ?: errorMessage
@@ -220,8 +258,12 @@ class CheckSourceService : BaseService() {
         }.getOrDefault(false)
     }
 
-    private suspend fun doCheckSource(source: BookSource) {
-        Debug.startChecking(source)
+    private suspend fun doCheckSource(source: BookSource, sessionId: Long) {
+        if (sessionId != 0L) {
+            Debug.startChecking(sessionId, source)
+        } else {
+            Debug.startChecking(source)
+        }
         source.removeInvalidGroups()
         if (CheckSource.wSourceComment) {
             source.removeErrorComment()

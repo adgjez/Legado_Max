@@ -124,6 +124,9 @@ data class BookSource(
         return bookSourceUrl
     }
 
+    /** 是否为 JS 单文件书源（mainJs 非空即由 JS 脚本驱动） */
+    fun isJsSource(): Boolean = !mainJs.isNullOrBlank()
+
     override fun hashCode(): Int {
         return bookSourceUrl.hashCode()
     }

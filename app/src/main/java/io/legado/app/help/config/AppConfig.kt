@@ -258,6 +258,9 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             PreferKey.recordLog -> recordLog = appCtx.getPrefBoolean(PreferKey.recordLog)
 
             PreferKey.recordUrl -> recordUrl = appCtx.getPrefBoolean(PreferKey.recordUrl)
+
+            PreferKey.recordHttpLog -> recordHttpLog =
+                appCtx.getPrefBoolean(PreferKey.recordHttpLog, false)
         }
     }
 
@@ -774,6 +777,26 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         set(value) {
             appCtx.putPrefString(PreferKey.webServiceToken, value)
         }
+
+    /** MCP 服务监听端口，合法范围 1024..65530，缺省 1236 */
+    var mcpPort: Int
+        get() = appCtx.getPrefInt(PreferKey.mcpPort, 1236)
+        set(value) {
+            appCtx.putPrefInt(PreferKey.mcpPort, value)
+        }
+
+    /** 开启时 Web 书源与 MCP 接口必须提供访问令牌；仅在可信网络中关闭 */
+    val jsSourceApiTokenRequired: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.jsSourceApiTokenRequired, true)
+
+    var jsSourceApiToken: String?
+        get() = appCtx.getPrefString(PreferKey.jsSourceApiToken)
+        set(value) {
+            appCtx.putPrefString(PreferKey.jsSourceApiToken, value)
+        }
+
+    /** 是否记录应用内 HTTP 请求日志（内存保留最近 50 条已脱敏记录） */
+    var recordHttpLog: Boolean = appCtx.getPrefBoolean(PreferKey.recordHttpLog, false)
 
     var unsafeSsl: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.unsafeSsl, false)

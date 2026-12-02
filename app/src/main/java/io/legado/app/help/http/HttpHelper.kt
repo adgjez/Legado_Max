@@ -117,6 +117,8 @@ val okHttpClient: OkHttpClient by lazy {
             }
         }
     }
+    builder.addInterceptor(HttpLogInterceptor())
+    //共享 client 的生命周期长于设置变更；拦截器在请求时读取当前开关
     builder.addInterceptor(DecompressInterceptor)
     builder.addInterceptor(UrlRecordInterceptor)
     //Chucker只存在debug版本

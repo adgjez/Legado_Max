@@ -75,7 +75,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 Method.OPTIONS -> {
                     val response = newFixedLengthResponse("")
                     response.addHeader("Access-Control-Allow-Methods", "POST")
-                    response.addHeader("Access-Control-Allow-Headers", "content-type,authorization,token")
+                    response.addHeader("Access-Control-Allow-Headers", "content-type,authorization,token,x-legado-token")
                     response.addHeader("Access-Control-Allow-Origin", session.headers["origin"])
                     return response
                 }
@@ -84,6 +84,25 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                     if (isApiRequest(uri)) {
                         val authResponse = checkAuth(session)
                         if (authResponse != null) return authResponse
+                    }
+
+                    // JS 源保存走独立的 jsSourceApiToken 令牌层（与 MCP 共用同一令牌）
+                    if (uri == "/saveJsSource") {
+                        val validation = BookSourceController.validateJsSourceRequest(session.headers)
+                        if (validation != null) {
+                            val status = if (validation.errorMsg.contains("令牌")) {
+                                Response.Status.UNAUTHORIZED
+                            } else {
+                                Response.Status.BAD_REQUEST
+                            }
+                            return newFixedLengthResponse(
+                                status,
+                                "application/json",
+                                GSON.toJson(validation)
+                            ).apply {
+                                addHeader("Access-Control-Allow-Origin", session.headers["origin"])
+                            }
+                        }
                     }
 
                     var postData: String? = null
@@ -109,6 +128,10 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                     returnData = runBlocking {
                         when (uri) {
                             "/saveBookSource" -> BookSourceController.saveSource(postData)
+                            "/saveJsSource" -> BookSourceController.saveJsSource(
+                                postData,
+                                session.parameters["openedSourceUrl"]?.firstOrNull(),
+                            )
                             "/saveBookSources" -> BookSourceController.saveSources(postData)
                             "/deleteBookSources" -> BookSourceController.deleteSources(postData)
                             "/saveRssSource" -> RssSourceController.saveSource(postData)

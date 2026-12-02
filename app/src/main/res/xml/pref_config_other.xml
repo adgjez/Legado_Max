@@ -329,6 +329,32 @@
             android:title="@string/web_port_title"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:icon="@drawable/ic_cfg_web"
+            android:key="mcpService"
+            android:summary="@string/mcp_service_desc"
+            android:title="@string/mcp_service"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="mcpPort"
+            android:title="@string/mcp_port_title"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="true"
+            android:key="jsSourceApiTokenRequired"
+            android:summary="@string/js_source_api_token_required_summary"
+            android:title="@string/js_source_api_token_required_title"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
+            android:key="jsSourceApiToken"
+            android:summary="@string/js_source_api_token_summary"
+            android:title="@string/js_source_api_token_title"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.Preference
             android:key="cleanCache"
             android:summary="@string/clear_cache_summary"
@@ -371,6 +397,13 @@
             android:key="recordHeapDump"
             android:summary="@string/record_heap_dump_s"
             android:title="@string/record_heap_dump_t"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="recordHttpLog"
+            android:summary="@string/record_http_log_summary"
+            android:title="@string/record_http_log"
             app:iconSpaceReserved="false" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>
