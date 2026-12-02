@@ -48,7 +48,11 @@ jobs:
           ./gradlew compileDebugSources compileAppMaxDebugUnitTestKotlin --parallel --daemon --warning-mode all
 
       - name: Run Targeted Unit Tests
-        # 快速门禁顺手执行懒加载 CAS 并发语义测试（其余单测由 main 的 Test Build 全量跑）
+        # 快速门禁顺手执行审计回归钉测试（其余单测由 main 的 Test Build 全量跑）
         run: |
           chmod +x gradlew
-          ./gradlew :app:testAppMaxDebugUnitTest --tests "io.legado.app.model.webBook.LazyContentManagerTest" --daemon
+          ./gradlew :app:testAppMaxDebugUnitTest \
+            --tests "io.legado.app.model.webBook.LazyContentManagerTest" \
+            --tests "io.legado.app.model.analyzeRule.AnalyzeByRegexGroupFallbackTest" \
+            --tests "io.legado.app.model.analyzeRule.AnalyzeByJSoupEmptySubRuleTest" \
+            --daemon
