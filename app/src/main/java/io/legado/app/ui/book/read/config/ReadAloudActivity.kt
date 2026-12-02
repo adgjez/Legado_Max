@@ -322,26 +322,30 @@ class ReadAloudActivity : BaseActivity<ActivityReadAloudBinding>(imageBg = false
         
         // 计算剩余章节数：总章节数 - 当前章节索引
         val currentChapterIndex = book.durChapterIndex
-        val totalChapters = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-        val remainingChapters = totalChapters - currentChapterIndex
-        
-        // 显示输入对话框
-        val inputEdit = android.widget.EditText(this).apply {
-            hint = "剩余 $remainingChapters 章"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setSingleLine()
-            setPadding(40, 20, 40, 20)
-        }
-        
-        AlertDialog.Builder(this)
-            .setTitle(R.string.set_timer_by_chapter)
-            .setMessage("当前章节: ${currentChapterIndex + 1}/$totalChapters\n剩余: $remainingChapters 章")
-            .setView(inputEdit)
-            .setPositiveButton(R.string.ok) { _, _ ->
-                validateAndSetChapterTimer(inputEdit.text.toString(), remainingChapters)
+        // 主线程不做 Room 查询：IO 取章节总数后回主线程弹框（与 505 行既有模式一致）
+        lifecycleScope.launch(Dispatchers.IO) {
+            val totalChapters = appDb.bookChapterDao.getChapterCount(book.bookUrl)
+            val remainingChapters = totalChapters - currentChapterIndex
+            withContext(Dispatchers.Main) {
+                // 显示输入对话框
+                val inputEdit = android.widget.EditText(this@ReadAloudActivity).apply {
+                    hint = "剩余 $remainingChapters 章"
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    setSingleLine()
+                    setPadding(40, 20, 40, 20)
+                }
+                
+                AlertDialog.Builder(this@ReadAloudActivity)
+                    .setTitle(R.string.set_timer_by_chapter)
+                    .setMessage("当前章节: ${currentChapterIndex + 1}/$totalChapters\n剩余: $remainingChapters 章")
+                    .setView(inputEdit)
+                    .setPositiveButton(R.string.ok) { _, _ ->
+                        validateAndSetChapterTimer(inputEdit.text.toString(), remainingChapters)
+                    }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
     
     private fun validateAndSetChapterTimer(inputText: String, remainingChapters: Int) {
