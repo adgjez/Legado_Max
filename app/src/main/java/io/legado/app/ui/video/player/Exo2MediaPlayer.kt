@@ -13,6 +13,8 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.rtmp.RtmpDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DefaultRenderersFactory.ExtensionRendererMode
@@ -46,14 +48,23 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
      * 本地文件（FileDescriptor）用库默认数据源即可，无需缓存
      */
     override fun setDataSource(context: Context?, uri: Uri?) {
-        val dataSource = uri?.toString() ?: return
+        val targetUri = uri ?: return
+        val dataSource = targetUri.toString()
         liveEdgeCorrected = false
-        // RTSP/RTMP 直播源交给库自带的 MediaSource 选择（RtspMediaSource / RtmpDataSource）：
-        // 下面自定义的渐进式 + 缓存工厂只覆盖 http(s) 的 HLS/点播，硬套过去 rtsp/rtmp 会直接放不出来
-        val scheme = uri?.scheme?.lowercase()
-        if (scheme == "rtsp" || scheme == "rtsps" || scheme == "rtmp") {
-            super.setDataSource(context, uri)
-            return
+        when (targetUri.scheme?.lowercase()) {
+            // RTSP 交给库内的 DefaultMediaSourceFactory 反射加载 RtspMediaSource（APK 已含该类）
+            "rtsp", "rtsps" -> {
+                super.setDataSource(context, targetUri)
+                return
+            }
+            // RTMP 不能走 DefaultDataSource：media3 不会按 rtmp scheme 路由，必须显式用 RtmpDataSource
+            // （APK 已含 RtmpDataSource 与 librtmp-jni.so，原生能力是齐的）
+            "rtmp" -> {
+                mDataSource = dataSource
+                mMediaSource = ProgressiveMediaSource.Factory(RtmpDataSource.Factory())
+                    .createMediaSource(MediaItem.fromUri(targetUri))
+                return
+            }
         }
         mDataSource = dataSource
         mMediaSource = ExoPlayerHelper.createVideoMediaSource(
