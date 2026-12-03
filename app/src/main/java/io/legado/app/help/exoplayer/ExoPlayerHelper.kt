@@ -533,6 +533,24 @@ object ExoPlayerHelper {
     }
 
     /**
+     * 播放前清掉"不完整的旧缓存"。
+     *
+     * 同一地址可能留着上次的半截缓存（直播追边写下的播放列表/切片、上次播放中断的点播数据）；
+     * 直播/换源后重新播放时，播放器从缓存里读到过期播放列表就会卡住或不出画面。
+     * 完整下载过的内容有完成标记，这里保留，离线播放不受影响。
+     */
+    fun evictIncompletePlaybackCache(url: String?, cacheDir: File?) {
+        if (url.isNullOrBlank() || cacheDir == null) return
+        if (!isHttpUrl(url)) return
+        if (!cacheDir.exists()) return
+        val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        if (cache.getCachedBytes(url, 0, Long.MAX_VALUE) <= 0) return
+        if (isMediaUrlCached(cache, url, cacheDir)) return
+        cache.removeResource(url)
+        completeMarker(url, cacheDir).delete()
+    }
+
+    /**
      * 删除该章节已缓存的媒体文件（删单章缓存时用）
      * @param useVideoCache true 操作视频缓存目录，false 操作音频缓存目录
      */

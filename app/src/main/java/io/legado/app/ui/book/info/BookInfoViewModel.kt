@@ -28,7 +28,9 @@ import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.getRemoteUrl
+import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isSameNameAuthor
@@ -623,7 +625,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             bookSource = source.also {
                 hasCustomBtn = it.customButton
             }
-            bookData.value?.migrateTo(book, toc)
+            val oldBook = bookData.value
+            oldBook?.migrateTo(book, toc)
+            // 换源后旧媒体缓存与新媒体地址对不上，且体积大；不清掉只会在换回旧地址时被误用
+            if (oldBook != null && (oldBook.isVideo || oldBook.isAudio)) {
+                BookHelp.clearCache(oldBook)
+            }
             if (book.isWebFile) {
                 loadWebFile(book)
             }
