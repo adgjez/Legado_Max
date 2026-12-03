@@ -158,7 +158,7 @@ object ExoPlayerHelper {
     ): DefaultMediaSourceFactory = DefaultMediaSourceFactory(
         context,
         DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
-    ).setDataSourceFactory(dataSourceFactory).setLiveTargetOffsetMs(5000)
+    ).setDataSourceFactory(dataSourceFactory) // 直播偏移交给 HLS 默认（3×targetDuration），不再写死 5s
 
     fun createHttpExoPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context).setLoadControl(
         DefaultLoadControl.Builder().setBufferDurationsMs(
@@ -530,6 +530,24 @@ object ExoPlayerHelper {
         } else {
             completeMarker(url, cacheDir).isFile
         }
+    }
+
+    /**
+     * 播放前清掉"不完整的旧缓存"。
+     *
+     * 同一地址可能留着上次的半截缓存（直播追边写下的播放列表/切片、上次播放中断的点播数据）；
+     * 直播/换源后重新播放时，播放器从缓存里读到过期播放列表就会卡住或不出画面。
+     * 完整下载过的内容有完成标记，这里保留，离线播放不受影响。
+     */
+    fun evictIncompletePlaybackCache(url: String?, cacheDir: File?) {
+        if (url.isNullOrBlank() || cacheDir == null) return
+        if (!isHttpUrl(url)) return
+        if (!cacheDir.exists()) return
+        val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        if (cache.getCachedBytes(url, 0, Long.MAX_VALUE) <= 0) return
+        if (isMediaUrlCached(cache, url, cacheDir)) return
+        cache.removeResource(url)
+        completeMarker(url, cacheDir).delete()
     }
 
     /**

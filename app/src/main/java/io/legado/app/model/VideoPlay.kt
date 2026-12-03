@@ -297,6 +297,8 @@ object VideoPlay : CoroutineScope by MainScope() {
                 withContext(Main) {
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
+                    // 直播/换源后同一地址可能留着半截旧缓存（过期播放列表），播放前清掉不完整的
+                    ExoPlayerHelper.evictIncompletePlaybackCache(url, File(appCtx.externalCache, "exoplayer"))
                     applyOverrideExtension(player, url)
                     player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
                     if (autoPlay) {
@@ -487,6 +489,8 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) = withContext(Main) {
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         player.mapHeadData = headers.toMutableMap()
+        // 同上：不完整的旧缓存会读到过期播放列表，完整下载（有完成标记）不受影响
+        ExoPlayerHelper.evictIncompletePlaybackCache(playUrl, cacheDir)
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
         if (autoPlay) {

@@ -150,6 +150,12 @@ class FloatingPlayer : StandardGSYVideoPlayer {
 
     var needDestroy: Boolean = true
 
+    override fun onDetachedFromWindow() {
+        // 与 VideoPlayer 同理：悬浮窗被 removeView 时解除 GSY 的 Application 级网络监听，断掉视图持有链
+        releaseNetWorkState()
+        super.onDetachedFromWindow()
+    }
+
     override fun onSurfaceDestroyed(surface: Surface?): Boolean {
         if (needDestroy) {
             return super.onSurfaceDestroyed(surface)

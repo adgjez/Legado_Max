@@ -34,6 +34,9 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     private var storedLeftVolume = 1f
     private var storedRightVolume = 1f
 
+    /** 直播源是否已纠正到直播边缘：只在每次 setUp 后做一次，避免 READY↔seek 循环 */
+    private var liveEdgeCorrected = false
+
     /**
      * 自己构建 MediaSource：库默认用 DefaultDataSource，不会读 ExoPlayer 缓存，
      * 这里改为读 setUp 传入的缓存目录（视频书是书级缓存目录），
@@ -43,7 +46,17 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
      * 本地文件（FileDescriptor）用库默认数据源即可，无需缓存
      */
     override fun setDataSource(context: Context?, uri: Uri?) {
-        val dataSource = uri?.toString() ?: return
+        val targetUri = uri ?: return
+        val dataSource = targetUri.toString()
+        liveEdgeCorrected = false
+        // RTSP/RTMP 直播源交给库内的 ExoSourceManager：它按 scheme 分别建 RtspMediaSource / RtmpDataSource
+        // （已核对 GSY 源码与 APK：两类类与 librtmp-jni.so 都在）。自定义的“缓存 + 渐进式”只适用于 http(s)。
+        when (targetUri.scheme?.lowercase()) {
+            "rtsp", "rtsps", "rtmp" -> {
+                super.setDataSource(context, targetUri)
+                return
+            }
+        }
         mDataSource = dataSource
         mMediaSource = ExoPlayerHelper.createVideoMediaSource(
             context ?: mAppContext,
@@ -75,10 +88,36 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         super.setVolume(left, right)
     }
 
+    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+        super.onPlayerError(error)
+        // 直播"放不了"需要可定位：记录错误码与去掉鉴权串的地址（避免把 token 写进日志）
+        val hostUrl = mDataSource?.substringBefore('?')
+        io.legado.app.constant.AppLog.put("视频播放失败[${error.errorCodeName}] $hostUrl：${error.message}")
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
         if (playbackState == Player.STATE_READY) {
             mInternalPlayer?.setVolume((storedLeftVolume + storedRightVolume) / 2f)
+            correctLiveEdgeOnce()
+        }
+    }
+
+    /**
+     * 直播/动态窗口：忽略上次保存的播放位置，直接回到直播边缘。
+     *
+     * 直播源（m3u8 无限流）没有"进度"概念；沿用 [setUp] 传入的 seekOnStart 会 seek 到早已滚出窗口的位置，
+     * 表现为起播慢、画面卡住反复重缓冲。动态且不可 seek 的窗口在首次 READY 时纠正一次即可。
+     */
+    private fun correctLiveEdgeOnce() {
+        if (liveEdgeCorrected) return
+        val player = mInternalPlayer ?: return
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return
+        liveEdgeCorrected = true
+        timeline.getWindow(player.currentMediaItemIndex, window)
+        if (window.isDynamic && !window.isSeekable) {
+            player.seekToDefaultPosition()
         }
     }
 
@@ -122,7 +161,16 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
             if (mLoadControl == null) {
-                mLoadControl = DefaultLoadControl()
+                // 直播/弱网友好：默认 DefaultLoadControl 的「重缓冲后等 5s」会让每次小卡顿都变成 5 秒停顿，
+                // 这里把起播门槛降到 1s、重缓冲降到 2s，并显式给出 15s/30s 的缓冲窗口
+                mLoadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        /* minBufferMs = */ 15_000,
+                        /* maxBufferMs = */ 30_000,
+                        /* bufferForPlaybackMs = */ 1_000,
+                        /* bufferForPlaybackAfterRebufferMs = */ 2_000,
+                    )
+                    .build()
             }
             mInternalPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
@@ -131,7 +179,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                         DefaultMediaSourceFactory(
                             ResolvingDataSource.Factory(ExoPlayerHelper.cacheDataSourceFactory){ it }
                         )
-                            .setLiveTargetOffsetMs(5000) //直播时延5秒
+                        // 不强制 5s 直播偏移：HLS 默认按 3 个 targetDuration 取直播边缘，
+                        // IPTV 常见 6–10s 切片时固定 5s 会让缓冲反复贴边、频繁重缓冲
                     )
                     .build()
             mInternalPlayer.addListener(this@Exo2MediaPlayer)

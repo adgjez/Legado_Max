@@ -14,6 +14,7 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.getBookSource
+import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.removeType
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.model.AudioPlay
@@ -105,9 +106,14 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         execute {
-            AudioPlay.book?.migrateTo(book, toc)
+            val oldBook = AudioPlay.book
+            oldBook?.migrateTo(book, toc)
             book.removeType(BookType.updateError)
-            AudioPlay.book?.delete()
+            oldBook?.delete()
+            // 换源后旧音频缓存已不可用（地址对不上），清掉避免占空间/被误读
+            if (oldBook != null && oldBook.isAudio) {
+                BookHelp.clearCache(oldBook)
+            }
             appDb.bookDao.insert(book)
             AudioPlay.book = book
             AudioPlay.bookSource = source

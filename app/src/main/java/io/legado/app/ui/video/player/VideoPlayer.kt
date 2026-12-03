@@ -749,7 +749,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun release() {
         super.release()
+        // GSY 只在「播放完成」回调里清网络监听；中途退出走不到，销毁时补一次
+        releaseNetWorkState()
         releaseDanmaku(this)
+    }
+
+    override fun onDetachedFromWindow() {
+        // NetInfoModule 的广播接收器注册在 Application 上，其监听器持有本视图；
+        // 视图 detach（退出/交接销毁）时必须解除，否则 GSYVideoView$NetChangeListener 链会拖住 Activity
+        releaseNetWorkState()
+        super.onDetachedFromWindow()
     }
 
     /**********以下重载GSYVideoPlayer的GSYVideoViewBridge相关实现***********/
