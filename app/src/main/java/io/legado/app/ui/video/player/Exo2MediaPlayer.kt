@@ -48,6 +48,13 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     override fun setDataSource(context: Context?, uri: Uri?) {
         val dataSource = uri?.toString() ?: return
         liveEdgeCorrected = false
+        // RTSP/RTMP 直播源交给库自带的 MediaSource 选择（RtspMediaSource / RtmpDataSource）：
+        // 下面自定义的渐进式 + 缓存工厂只覆盖 http(s) 的 HLS/点播，硬套过去 rtsp/rtmp 会直接放不出来
+        val scheme = uri?.scheme?.lowercase()
+        if (scheme == "rtsp" || scheme == "rtsps" || scheme == "rtmp") {
+            super.setDataSource(context, uri)
+            return
+        }
         mDataSource = dataSource
         mMediaSource = ExoPlayerHelper.createVideoMediaSource(
             context ?: mAppContext,
@@ -77,6 +84,13 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         storedLeftVolume = left
         storedRightVolume = right
         super.setVolume(left, right)
+    }
+
+    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+        super.onPlayerError(error)
+        // 直播"放不了"需要可定位：记录错误码与去掉鉴权串的地址（避免把 token 写进日志）
+        val hostUrl = mDataSource?.substringBefore('?')
+        io.legado.app.constant.AppLog.put("视频播放失败[${error.errorCodeName}] $hostUrl：${error.message}")
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
