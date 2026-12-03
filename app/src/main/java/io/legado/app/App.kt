@@ -60,6 +60,8 @@ import io.legado.app.lib.theme.ThemeTransition
 import io.legado.app.model.BookCover
 import io.legado.app.service.AutoTaskScheduler
 import io.legado.app.service.AutoTaskService
+import io.legado.app.service.McpService
+import io.legado.app.service.WebService
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.defaultSharedPreferences
@@ -86,6 +88,15 @@ class App : Application() {
         CrashHandler(this)
         if (isDebuggable) {
             ThreadUtils.setThreadAssertsDisabledForTesting(true)
+            // allowMainThreadQueries 仍在（存量 1000+ DAO 调用点待审计）：debug 下把主线程磁盘 IO 打到日志，
+            // 便于逐个清点后再关掉这个兜底，避免卡顿被掩盖却无感知
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .penaltyLog()
+                    .build()
+            )
         }
         // 初始化 Timber 日志框架
         TimberLog.init(this, isDebuggable)
@@ -159,6 +170,15 @@ class App : Application() {
             if (!AutoTaskScheduler.usesAlarms() && getPrefBoolean(PreferKey.autoTaskService)) {
                 AutoTaskService.start(appCtx)
             }
+            // Web / MCP 服务：开关打开时随进程启动恢复（此前进程重启后开关仍显示开启、服务实际已停）
+            runCatching {
+                if (getPrefBoolean(PreferKey.webService)) WebService.start(appCtx)
+            }.onFailure { LogUtils.e("App", "恢复 Web 服务失败: ${it.message}") }
+            runCatching {
+                val mcpTokenReady = !AppConfig.jsSourceApiTokenRequired ||
+                    !AppConfig.jsSourceApiToken.isNullOrBlank()
+                if (getPrefBoolean(PreferKey.mcpService) && mcpTokenReady) McpService.start(appCtx)
+            }.onFailure { LogUtils.e("App", "恢复 MCP 服务失败: ${it.message}") }
             // 同步阅读记录
             if (AppConfig.syncBookProgress) {
                 AppWebDav.downloadAllBookProgress()

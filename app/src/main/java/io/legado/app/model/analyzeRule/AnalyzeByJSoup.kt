@@ -1,6 +1,7 @@
 package io.legado.app.model.analyzeRule
 
 import androidx.annotation.Keep
+import io.legado.app.constant.AppLog
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -432,7 +433,11 @@ class AnalyzeByJSoup(doc: Any) {
                         curInt =
                             if (l.isEmpty()) null
                             else {
-                                val idx = l.toIntOrNull() ?: 0 // 超 Int 范围回退 0，避免 NFE
+                                val idx = l.toIntOrNull() ?: run {
+                                    // 超 Int 范围：保留回退 0 的兼容行为，但不再静默（书源作者能定位到写错的索引）
+                                    AppLog.put("书源索引超出 Int 范围，已回退 0：$l")
+                                    0
+                                }
                                 if (curMinus) -idx else idx
                             } //当前数字
 
@@ -495,8 +500,11 @@ class AnalyzeByJSoup(doc: Any) {
 
                     if (rl == '!' || rl == '.' || rl == ':') { //分隔符或起始符
 
-                        // 索引数字超 Int 范围时回退 0，避免整条规则解析因 NFE 失败
-                        val idx = l.toIntOrNull() ?: 0
+                        // 索引数字超 Int 范围时回退 0（避免整条规则 NFE 失败），但记录一条可定位的日志
+                        val idx = l.toIntOrNull() ?: run {
+                            AppLog.put("书源索引超出 Int 范围，已回退 0：$l")
+                            0
+                        }
                         indexDefault.add(if (curMinus) -idx else idx) // 当前数字追加到列表
 
                         if (rl != ':') { //rl == '!'  || rl == '.'

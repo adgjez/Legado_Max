@@ -277,6 +277,18 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     /**
+     * 朗读服务结束时调用：阅读页已关闭才回收排版对象。
+     *
+     * 退出阅读时若朗读在跑会跳过清理（见 [unregister] 的朗读例外），此处在朗读真正结束、且阅读页已关闭时补回收，
+     * 避免「边听边退」后 cur/prev/next 三个整章排版对象（各含数 MB 行布局）常驻到下次进阅读页。
+     */
+    fun releaseLayoutIfReaderClosed() {
+        if (callBack == null) {
+            clearTextChapter()
+        }
+    }
+
+    /**
      * 检测主题是否与已排版章节的主题不同。
      * 若不同，清除已排版章节并更新记录，返回 true 表示需要重新排版。
      * 用于 Activity 从后台恢复（未重建）但主题已切换的场景。

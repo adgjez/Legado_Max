@@ -233,7 +233,7 @@ class TextChapterLayout(
     fun appendContent(newContents: List<String>) {
         if (newContents.isEmpty()) return
 
-        kotlinx.coroutines.GlobalScope.launch(IO) {
+        scope.launch(IO) {
             try {
                 AppLog.putReaderDebug("懒加载排版: 请求追加内容，共${newContents.size}段，排版完成状态=$isCompleted")
                 appendMutex.withLock {
@@ -609,7 +609,7 @@ class TextChapterLayout(
 
         // 初始排版完成后，处理排队等待的懒加载内容
         if (pendingLazyContents.isNotEmpty()) {
-            kotlinx.coroutines.GlobalScope.launch(IO) {
+            scope.launch(IO) {
                 try {
                     appendMutex.withLock {
                         if (pendingLazyContents.isNotEmpty()) {

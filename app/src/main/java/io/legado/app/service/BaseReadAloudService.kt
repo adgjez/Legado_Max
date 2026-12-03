@@ -599,6 +599,8 @@ abstract class BaseReadAloudService : BaseService(),
         upNotificationJob?.invokeOnCompletion {
             notificationManager.cancel(NotificationId.ReadAloudService)
         }
+        // 朗读结束：补回收「边听边退」时因朗读例外而保留的排版对象（阅读页已关闭才回收）
+        runCatching { ReadBook.releaseLayoutIfReaderClosed() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
