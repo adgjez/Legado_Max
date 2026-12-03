@@ -27,7 +27,7 @@ fun Application.configureMcp(
             val waitMillis = McpAuthThrottle.remainingBlockMillis()
             if (waitMillis > 0) {
                 context.response.header(HttpHeaders.RetryAfter, retryAfterSeconds(waitMillis))
-                context.respondText(unauthorizedMessage(), HttpStatusCode.TooManyRequests)
+                context.respondText(text = unauthorizedMessage(), status = HttpStatusCode.TooManyRequests)
                 finish()
                 return@intercept
             }
@@ -40,7 +40,7 @@ fun Application.configureMcp(
                 if (blockedMillis > 0) {
                     context.response.header(HttpHeaders.RetryAfter, retryAfterSeconds(blockedMillis))
                 }
-                context.respondText(unauthorizedMessage(), HttpStatusCode.Unauthorized)
+                context.respondText(text = unauthorizedMessage(), status = HttpStatusCode.Unauthorized)
                 finish()
                 return@intercept
             }
