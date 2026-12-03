@@ -37,4 +37,20 @@ class AnalyzeByJSoupEmptySubRuleTest {
         assertFalse(els.isEmpty())
         assertTrue(els.any { it.text().contains("hello") })
     }
+
+    @Test
+    fun trailingBlankSubRulesSkipped() {
+        // 尾段是纯空白（"div&& "）：只判 isEmpty 时该段会进 RuleAnalyzer.trim()，queue[pos] 越界崩溃
+        val els = AnalyzeByJSoup(html).getElements("div&& ")
+        assertFalse(els.isEmpty())
+        assertTrue(els.any { it.text().contains("hello") })
+    }
+
+    @Test
+    fun trailingBlankCssSubRulesSkipped() {
+        // CSS 分支同样要按 isBlank 跳过，否则 jsoup 会抛空选择器异常
+        val els = AnalyzeByJSoup(html).getElements("@css:div.t&& ")
+        assertFalse(els.isEmpty())
+        assertTrue(els.any { it.text().contains("hello") })
+    }
 }

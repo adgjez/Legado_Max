@@ -17,6 +17,7 @@ import android.widget.SeekBar
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
@@ -62,6 +63,9 @@ import splitties.views.onLongClick
 import androidx.core.graphics.toColorInt
 import io.legado.app.constant.BookType
 import io.legado.app.utils.buildMainHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 阅读界面菜单
@@ -478,37 +482,38 @@ class ReadMenu @JvmOverloads constructor(
         tvCustomBtn.setOnClickListener {
             val book = ReadBook.book ?: return@setOnClickListener
             val act = activity ?: return@setOnClickListener
-            // 主线程不做 Room 查询：IO 拉章节，post 回主线程执行按钮回调
-            Coroutine.async {
-                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                post {
-                    SourceCallBack.callBackBtn(
-                        act,
-                        SourceCallBack.CLICK_CUSTOM_BUTTON,
-                        ReadBook.bookSource,
-                        book,
-                        chapter,
-                        BookType.text
-                    )
+            // 主线程不做 Room 查询：IO 拉章节；用 Activity 的 lifecycleScope，页面销毁即取消，
+            // 不再用进程级 Coroutine.async + View.post（那会在已销毁 Activity 上执行书源回调）
+            act.lifecycleScope.launch {
+                val chapter = withContext(Dispatchers.IO) {
+                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
                 }
+                SourceCallBack.callBackBtn(
+                    act,
+                    SourceCallBack.CLICK_CUSTOM_BUTTON,
+                    ReadBook.bookSource,
+                    book,
+                    chapter,
+                    BookType.text
+                )
             }
         }
         tvCustomBtn.setOnLongClickListener {
             val book = ReadBook.book ?: return@setOnLongClickListener true
             val act = activity ?: return@setOnLongClickListener true
-            // 同上：主线程不做 Room 查询
-            Coroutine.async {
-                val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                post {
-                    SourceCallBack.callBackBtn(
-                        act,
-                        SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
-                        ReadBook.bookSource,
-                        book,
-                        chapter,
-                        BookType.text
-                    )
+            // 同上：改走 Activity 生命周期，销毁即取消
+            act.lifecycleScope.launch {
+                val chapter = withContext(Dispatchers.IO) {
+                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
                 }
+                SourceCallBack.callBackBtn(
+                    act,
+                    SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
+                    ReadBook.bookSource,
+                    book,
+                    chapter,
+                    BookType.text
+                )
             }
             return@setOnLongClickListener true
         }

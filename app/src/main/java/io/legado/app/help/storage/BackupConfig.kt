@@ -97,6 +97,8 @@ object BackupConfig {
         PreferKey.readAloudWakeLock,
         PreferKey.audioPlayWakeLock,
         PreferKey.backupPassword,
+        // 远程控制令牌（Web/MCP 共用）：随备份导出等于把"可远程执行 JS"的凭证一起泄露
+        PreferKey.jsSourceApiToken,
     )
 
     /**

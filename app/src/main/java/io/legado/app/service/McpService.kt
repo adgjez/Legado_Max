@@ -28,6 +28,7 @@ import io.legado.app.utils.toastOnUi
 import io.legado.app.web.mcp.McpAccess
 import io.legado.app.web.mcp.McpToolServer
 import io.legado.app.web.mcp.configureMcp
+import java.net.InetAddress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,6 +47,9 @@ class McpService : BaseService() {
         var hostAddress = ""
 
         private const val ACTION_RESTART = "restartMcpService"
+
+        /** 关闭令牌保护时的监听地址：只回环，不给局域网无凭证执行 JS 的机会 */
+        private const val LOOPBACK_HOST = "127.0.0.1"
 
         fun start(context: Context) {
             context.startService<McpService>()
@@ -85,7 +89,7 @@ class McpService : BaseService() {
         networkChangedListener.onNetworkChanged = {
             synchronized(this) {
                 if (!destroyed && !stopping) {
-                    val addresses = NetworkUtils.getLocalIPAddress()
+                    val addresses = mcpAddresses(!AppConfig.jsSourceApiTokenRequired)
                     if (isRun) {
                         val addressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
                         if (addressKeys != activeAddressKeys) {
@@ -139,6 +143,8 @@ class McpService : BaseService() {
     private fun stopServiceWithNotification() {
         if (stopping) return
         stopping = true
+        // 通知栏/外部停止要回写开关，否则设置页显示「已开启」但服务已停
+        appCtx.putPrefBoolean(PreferKey.mcpService, false)
         isRun = false
         stopEngine()
         hostAddress = ""
@@ -160,19 +166,27 @@ class McpService : BaseService() {
     private fun upMcpServer() {
         if (destroyed) return
         if (stopping) return
+        val tokenRequired = AppConfig.jsSourceApiTokenRequired
         val token = AppConfig.jsSourceApiToken
-        if (AppConfig.jsSourceApiTokenRequired && token.isNullOrBlank()) {
+        if (tokenRequired && token.isNullOrBlank()) {
             stopWithError(getString(R.string.mcp_service_token_required))
             return
         }
 
         stopEngine()
-        val addresses = NetworkUtils.getLocalIPAddress()
+        // 关闭令牌保护时不能把 MCP 暴露到局域网：这些工具能执行 JS、读写书源与 Cookie，
+        // 只绑回环，等同「本机调试」；需要局域网访问就必须打开令牌保护
+        val localOnly = !tokenRequired
+        val addresses = mcpAddresses(localOnly)
         val port = getPort()
         val allowedHosts = McpAccess.allowedHosts(addresses)
         val allowedOrigins = McpAccess.allowedOrigins(allowedHosts)
         try {
-            val nextEngine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
+            val nextEngine = embeddedServer(
+                CIO,
+                port = port,
+                host = if (localOnly) LOOPBACK_HOST else "0.0.0.0"
+            ) {
                 configureMcp(
                     tokenRequiredProvider = { AppConfig.jsSourceApiTokenRequired },
                     tokenProvider = { AppConfig.jsSourceApiToken },
@@ -218,6 +232,10 @@ class McpService : BaseService() {
         startForegroundNotification()
         postEvent(EventBus.MCP_SERVICE, hostAddress)
     }
+
+    /** 令牌保护开启时才监听局域网；关闭时只暴露回环，避免无鉴权的 MCP 被同网设备调用 */
+    private fun mcpAddresses(localOnly: Boolean): List<InetAddress> =
+        if (localOnly) listOf(InetAddress.getLoopbackAddress()) else NetworkUtils.getLocalIPAddress()
 
     private fun getPort(): Int {
         return AppConfig.mcpPort.takeIf { it in 1024..65530 } ?: 1236

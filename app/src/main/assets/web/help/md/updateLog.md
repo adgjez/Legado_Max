@@ -4,7 +4,7 @@
 
 ### minSdk 23 | compileSdk 37 | targetSdk 37
 
-### Kotlin版本: 2.3.10 | HtmlUnit Rhino(core-js)版本: 5.3.0-legado.4 | Compose BOM版本: 2026.08.00 | Compose UI 版本: 1.12.x | Material3 版本: 1.4.x | okhttp版本: 5.3.2
+### Kotlin版本: 2.4.20 | HtmlUnit Rhino(core-js)版本: 5.3.0-legado.4 | Compose BOM版本: 2026.08.00 | Compose UI 版本: 1.12.x | Material3 版本: 1.4.x | okhttp版本: 5.3.2
 
 ### 项目继承历史
 
@@ -23,6 +23,12 @@
 - [Github主干youfengknight](https://github.com/youfengknight/Legado_Max)
 - [Github分支GEd520](https://github.com/GEd520/legados)
 - [Github分支Suml-1](https://github.com/Suml-1/Legado_Max)
+
+**2026/12/3**
+
+- fix(安全): 关闭「访问令牌保护」后 MCP 服务只监听本机回环（127.0.0.1），不再对局域网无凭证开放（仍可在本机调试）
+- fix(阅读): 切章后旧章正文串进新章修复——懒加载结果只用于发起它的那一章，切章时同时中断上一章仍在跑的预取
+- fix(书源): 规则以 &&/|| 结尾且带空格（如 `div&& `）时目录/列表解析崩溃修复
 
 **2026/12/2**
 

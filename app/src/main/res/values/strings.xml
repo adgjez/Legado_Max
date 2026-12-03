@@ -111,13 +111,14 @@
     <string name="mcp_service_desc">Book source development tools</string>
     <string name="mcp_service_token_required">Configure the Web and MCP access token before starting MCP</string>
     <string name="mcp_service_token_invalid">MCP access token is missing or incorrect</string>
+    <string name="js_source_api_token_too_short">Token is shorter than 12 characters; a longer random token is recommended to prevent brute force</string>
     <string name="mcp_service_start_failed">MCP service failed to start</string>
     <string name="mcp_service_live_started">MCP service started</string>
     <string name="mcp_service_live_stopped">MCP service stopped</string>
     <string name="mcp_port_title">MCP port</string>
     <string name="mcp_port_summary">Current port %s</string>
     <string name="js_source_api_token_required_title">Access token protection</string>
-    <string name="js_source_api_token_required_summary">When enabled, Web source and MCP endpoints require a token; disable only on trusted networks</string>
+    <string name="js_source_api_token_required_summary">When enabled, Web source and MCP endpoints require a token; when disabled, MCP listens on localhost only (no LAN access) and the web API is unprotected on trusted networks</string>
     <string name="js_source_api_token_title">Web &amp; MCP access token</string>
     <string name="js_source_api_token_summary">Used when access token protection is enabled</string>
     <string name="record_http_log">Record HTTP requests</string>

@@ -439,6 +439,9 @@ object ReadBook : CoroutineScope by MainScope() {
             durChapterPos = 0
             durChapterIndex++
             clearExpiredChapterLoadingJob()
+            // 切章即中断上一章仍在跑的懒加载预取：它挂在 GlobalScope，不取消会继续拉页，
+            // 而回调按（新的）当前章追加内容，会把旧章正文串进新章
+            curTextChapter?.cancelLazyPrefetch()
             prevTextChapter = curTextChapter
             curTextChapter = nextTextChapter
             nextTextChapter = null
@@ -470,6 +473,8 @@ object ReadBook : CoroutineScope by MainScope() {
             durChapterPos = 0
             durChapterIndex++
             clearExpiredChapterLoadingJob()
+            // 同上：切章先切断上一章的懒加载预取链
+            curTextChapter?.cancelLazyPrefetch()
             prevTextChapter = curTextChapter
             curTextChapter = nextTextChapter
             nextTextChapter = null
@@ -502,6 +507,8 @@ object ReadBook : CoroutineScope by MainScope() {
             durChapterPos = if (toLast) prevTextChapter?.lastReadLength ?: Int.MAX_VALUE else 0
             durChapterIndex--
             clearExpiredChapterLoadingJob()
+            // 同上：切章先切断上一章的懒加载预取链
+            curTextChapter?.cancelLazyPrefetch()
             nextTextChapter = curTextChapter
             curTextChapter = prevTextChapter
             prevTextChapter = null
@@ -742,13 +749,17 @@ object ReadBook : CoroutineScope by MainScope() {
     ) {
         Coroutine.async {
             val bookSource = bookSource!!
+            // 本次懒加载会话的 manager：回调只认它。切章时旧章 manager 仍在跑、同章重载会换新 manager，
+            // 两种情况下旧页都不能再追加到当前排版（只对比章号挡不住同章重载）
+            var lazyContentManager: LazyContentManager? = null
             val lazyCallback = object : LazyContentCallback {
                 override fun onPageLoading(pageIndex: Int) {
                     AppLog.putReaderDebug("懒加载: 章节${chapter.index} 第${pageIndex + 1}页 开始加载")
                 }
                 override fun onPageLoaded(pageIndex: Int, content: String) {
                     AppLog.putReaderDebug("懒加载回调: 章节${chapter.index} 第${pageIndex + 1}页 加载完成，准备追加到排版")
-                    curTextChapter?.let { textChapter ->
+                    val manager = lazyContentManager ?: return
+                    curTextChapter?.takeIf { it.lazyContent === manager }?.let { textChapter ->
                         // 按段落分割，确保段落间距正常排版
                         val paragraphs = content.split("\n").filter { it.isNotBlank() }
                         textChapter.appendContent(paragraphs)
@@ -768,6 +779,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 nextChapterUrl = nextChapterUrl(book, chapter),
                 callback = lazyCallback
             )
+            lazyContentManager = lazyContent
             contentLoadFinishLazy(
                 book = book,
                 chapter = chapter,
@@ -798,16 +810,18 @@ object ReadBook : CoroutineScope by MainScope() {
                     val content = BookHelp.getContent(book, chapter)!!
                     contentLoadFinishAwait(book, chapter, content, upContent, resetPageOffset)
                 } else if (bookSource != null && bookSource.nextPageLazyLoad) {
+                    var lazyContentManager: LazyContentManager? = null
                     val lazyCallback = object : LazyContentCallback {
                         override fun onPageLoading(pageIndex: Int) {
                             AppLog.putReaderDebug("懒加载: 章节${chapter.index} 第${pageIndex + 1}页 开始加载")
                         }
                         override fun onPageLoaded(pageIndex: Int, content: String) {
                             AppLog.putReaderDebug("懒加载回调: 章节${chapter.index} 第${pageIndex + 1}页 加载完成，准备追加到排版")
-                            curTextChapter?.let { textChapter ->
-                        // 按段落分割，确保段落间距正常排版
-                        val paragraphs = content.split("\n").filter { it.isNotBlank() }
-                        textChapter.appendContent(paragraphs)
+                            val manager = lazyContentManager ?: return
+                            curTextChapter?.takeIf { it.lazyContent === manager }?.let { textChapter ->
+                                // 按段落分割，确保段落间距正常排版
+                                val paragraphs = content.split("\n").filter { it.isNotBlank() }
+                                textChapter.appendContent(paragraphs)
                                 AppLog.putReaderDebug("懒加载回调: 已追加到 TextChapter")
                                 // 挂在 ReadBook 自身作用域（而非 GlobalScope）：releaseAndCancel 时随阅读态取消
                                 launch {
@@ -824,6 +838,7 @@ object ReadBook : CoroutineScope by MainScope() {
                         nextChapterUrl = nextChapterUrl(book, chapter),
                         callback = lazyCallback
                     )
+                    lazyContentManager = lazyContent
                     contentLoadFinishLazy(book, chapter, content, lazyContent, upContent, resetPageOffset)
                 } else {
                     val content = downloadAwait(chapter)

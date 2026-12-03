@@ -528,43 +528,58 @@ object VideoPlay : CoroutineScope by MainScope() {
     /**
      * 页面销毁了记得调用是否所有的video
      */
-    fun releaseAllVideos() {
-        // 先中断在途的链接解析：isLoading 在 startPlay 启动后即复位，releaseAllVideos 的
-        // if (!isLoading) 守卫拦不住"加载进行中"的销毁；不断掉的话，在途协程会对已释放
-        // 的播放器执行 setUp
+    fun releaseAllVideos(owner: Any? = null) {
+        // 交接期间旧视图也会销毁：释放的是共享播放器与全局播放态，非当前持有者必须跳过，
+        // 否则会取消对方在途加载、清空对方刚接过去的状态（P2-2 交接竞态）
+        val currentOwner = playbackOwner
+        if (handoffPending && owner != null && owner === currentOwner) {
+            // 交接在途（源视图先销毁）：保留 sSwitchVideo 给目标视图 clone；视图引用可以清（交接不依赖它）
+            AppLog.put("releaseAllVideos: 交接在途，保留播放态给目标视图")
+            sMediaPlayerListener = null
+            return
+        }
+        if (owner != null && currentOwner != null && owner !== currentOwner) {
+            AppLog.put("releaseAllVideos: 跳过非持有者(${owner.javaClass.simpleName})的全局清理")
+            return
+        }
+        playbackOwner = null
+        handoffPending = false
+        // 先中断在途的链接解析：销毁时 if (!isLoading) 的守卫拦不住"加载进行中"的销毁；
+        // 不断掉的话，在途协程会对已释放的播放器执行 setUp
         stopLoading()
+        // 销毁是终态：isLoading 在 startPlay 的早退分支（source/videoUrl/rss/book/chapter 为空）不会复位，
+        // 不能再拿它当清理开关，否则状态复位与 mpd 临时文件删除会被永久跳过
+        isLoading = false
         flushReadTime()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
         }
         videoManager.releaseMediaPlayer()
-        if (!isLoading) {
-            // 还原所有状态
-            videoUrl = null
-            singleUrl = false
-            videoTitle = null
-            source = null
-            book = null
-            toc = null
-            chapter = null
-            volumes.clear()
-            episodes = null
-            chapterInVolumeIndex = 0
-            durVolumeIndex = 0
-            durVolume = null
-            durChapterPos = 0
-            inBookshelf = true
-            rssStar = null
-            rssRecord = null
-            danmakuStr = null
-            danmakuFile = null
-            lockCurScreen = false
-            isPortraitVideo = false
-            release()
-            if (needClearTemp) {
-                needClearTemp = false
-                FileUtils.delete(videoTempFile)
-            }
+        // 还原所有状态
+        videoUrl = null
+        singleUrl = false
+        videoTitle = null
+        source = null
+        book = null
+        toc = null
+        chapter = null
+        volumes.clear()
+        episodes = null
+        chapterInVolumeIndex = 0
+        durVolumeIndex = 0
+        durVolume = null
+        durChapterPos = 0
+        inBookshelf = true
+        rssStar = null
+        rssRecord = null
+        danmakuStr = null
+        danmakuFile = null
+        lockCurScreen = false
+        isPortraitVideo = false
+        release()
+        if (needClearTemp) {
+            needClearTemp = false
+            FileUtils.delete(videoTempFile)
         }
     }
 
@@ -602,12 +617,28 @@ object VideoPlay : CoroutineScope by MainScope() {
     @SuppressLint("StaticFieldLeak")
     private var sSwitchVideo: StandardGSYVideoPlayer? = null
     private var sMediaPlayerListener: GSYMediaPlayerListener? = null
+
+    /**
+     * 当前播放态的持有者（交接时更新为新视图）。
+     *
+     * 全屏↔悬浮窗交接期间旧视图也会被销毁并回调 [releaseAllVideos]；没有持有者区分时，
+     * 旧视图的销毁会取消对方刚发起的在途加载、清空对方刚接过去的状态。非持有者的销毁只跳过全局清理。
+     */
+    @Volatile
+    private var playbackOwner: Any? = null
+
+    /** 交接是否在途（savePlayState 置位、clonePlayState 复位）：源视图先销毁时要保留状态给目标视图 */
+    @Volatile
+    private var handoffPending = false
+
     fun savePlayState(switchVideo: StandardGSYVideoPlayer) {
         when (switchVideo) {
             is VideoPlayer -> sSwitchVideo = switchVideo.saveState()
             is FloatingPlayer -> sSwitchVideo = switchVideo.saveState()
         }
         sMediaPlayerListener = switchVideo
+        playbackOwner = switchVideo
+        handoffPending = true
     }
     fun clonePlayState(switchVideo: StandardGSYVideoPlayer) {
         when (switchVideo) {
@@ -617,7 +648,12 @@ object VideoPlay : CoroutineScope by MainScope() {
         // 交接完成：新视图已拿到状态，立即清掉旧视图引用——
         // sSwitchVideo/sMediaPlayerListener 是 app 生命周期静态面，不清会持有已销毁 Activity 的视图（LeakCanary 实锤）
         clearPlayState()
+        playbackOwner = switchVideo
+        handoffPending = false
     }
+
+    /** 是否存在可接管的播放态（交接被系统重建消费后为 false，调用方应回退到新会话） */
+    fun hasPlayState(): Boolean = sSwitchVideo != null
 
     /** 清播放态静态引用（交接终点/悬浮窗销毁时调用） */
     fun clearPlayState() {

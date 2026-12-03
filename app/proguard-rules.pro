@@ -236,3 +236,8 @@ cn.hutool.core.util.**{*;}
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);
 }
+
+# MCP / Ktor（12702ea 引入 ktor-server-cio）
+# ktor-utils 的 IntellijIdeaDebugDetector 引用 JVM 专有的 java.lang.management，
+# Android 上不存在该类；release 开启 R8 时按 Missing class 直接失败（三 flavor 全部构建不出包）。
+-dontwarn java.lang.management.**

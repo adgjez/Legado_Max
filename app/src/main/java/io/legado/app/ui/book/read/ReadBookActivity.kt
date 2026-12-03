@@ -1739,6 +1739,8 @@ class ReadBookActivity :
                 toastOnUi("no chapter")
                 return@launch
             }
+            // lifecycleScope 只在 destroy 取消；页面已 stop 时仍会弹窗（BadTokenException/错位）
+            if (isFinishing || isDestroyed) return@launch
             alert(R.string.chapter_pay) {
             setMessage(chapter.title)
             yesButton {

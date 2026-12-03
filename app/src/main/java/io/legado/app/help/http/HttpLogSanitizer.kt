@@ -19,6 +19,7 @@ internal object HttpLogSanitizer {
         "setcookie",
         "password",
         "passwd",
+        "pwd",
         "token",
         "accesstoken",
         "refreshtoken",
@@ -27,12 +28,23 @@ internal object HttpLogSanitizer {
         "key",
         "signature",
         "sign",
+        "sig",
+        "auth",
+        "code",
+        "session",
+        "sessionid",
     )
     private val jsonSecretPattern = Regex(
         "(?i)(\\\"(?:password|passwd|token|access[_-]?token|refresh[_-]?token|secret|authorization|cookie|api[_-]?key|sign|signature)\\\"\\s*:\\s*\\\")([^\\\"]*)(\\\")"
     )
+    private val jsonSecretNumberPattern = Regex(
+        "(?i)(\\\"(?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|authorization|cookie|api[_-]?key|sign|signature|session|code)\\\"\\s*:\\s*)(-?\\d+(?:\\.\\d+)?)"
+    )
+    private val xmlSecretPattern = Regex(
+        "(?i)(<(?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|authorization|cookie|api[_-]?key|sign|signature|session|code)>)([^<]*)(</)"
+    )
     private val parameterSecretPattern = Regex(
-        "(?i)((?:^|[?&\\s])(?:password|passwd|token|access[_-]?token|refresh[_-]?token|secret|authorization|cookie|api[_-]?key|sign|signature)=)([^&\\s]*)"
+        "(?i)((?:^|[?&\\s])(?:password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|secret|authorization|cookie|api[_-]?key|sign|signature|sig|auth|code|session|sessionid)=)([^&\\s]*)"
     )
     private val headerSecretPattern = Regex(
         "(?i)((?:^|[\\r\\n\\s])(?:authorization|proxy-authorization|cookie|set-cookie)\\s*:\\s*)([^\\r\\n]*)"
@@ -70,7 +82,8 @@ internal object HttpLogSanitizer {
     fun formatHeaders(headers: Headers): String {
         return (0 until headers.size).joinToString("\n") { index ->
             val name = headers.name(index)
-            val value = if (isSensitive(name)) REDACTED else headers.value(index)
+            // 非敏感 header 也做值级脱敏：Referer/Location 里常内嵌 token、OAuth code
+            val value = if (isSensitive(name)) REDACTED else redactFreeText(headers.value(index))
             "$name: $value"
         }
     }
@@ -99,6 +112,12 @@ internal object HttpLogSanitizer {
                 "${match.groupValues[1]}$REDACTED"
             }
             .replace(jsonSecretPattern) { match ->
+                "${match.groupValues[1]}$REDACTED${match.groupValues[3]}"
+            }
+            .replace(jsonSecretNumberPattern) { match ->
+                "${match.groupValues[1]}$REDACTED"
+            }
+            .replace(xmlSecretPattern) { match ->
                 "${match.groupValues[1]}$REDACTED${match.groupValues[3]}"
             }
             .replace(parameterSecretPattern) { match ->
