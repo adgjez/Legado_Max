@@ -51,6 +51,9 @@ class McpService : BaseService() {
         /** 关闭令牌保护时的监听地址：只回环，不给局域网无凭证执行 JS 的机会 */
         private const val LOOPBACK_HOST = "127.0.0.1"
 
+        /** 令牌最短长度：低于此值拒绝启用 MCP（对局域网可枚举） */
+        private const val TOKEN_MIN_LENGTH = 12
+
         fun start(context: Context) {
             context.startService<McpService>()
         }
@@ -168,9 +171,16 @@ class McpService : BaseService() {
         if (stopping) return
         val tokenRequired = AppConfig.jsSourceApiTokenRequired
         val token = AppConfig.jsSourceApiToken
-        if (tokenRequired && token.isNullOrBlank()) {
-            stopWithError(getString(R.string.mcp_service_token_required))
-            return
+        if (tokenRequired) {
+            if (token.isNullOrBlank()) {
+                stopWithError(getString(R.string.mcp_service_token_required))
+                return
+            }
+            // 强制下限：短令牌对局域网可枚举，服务不再带着弱令牌启动（设置页会拦，这里是兜底）
+            if (token.length < TOKEN_MIN_LENGTH) {
+                stopWithError(getString(R.string.js_source_api_token_too_short))
+                return
+            }
         }
 
         stopEngine()

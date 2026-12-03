@@ -74,7 +74,7 @@ data class TextChapter(
 
     /**
      * 中断本章的懒加载预取链，并清掉"已预取到该进度"的节流位。
-     * 切章时调用：预取链挂在 GlobalScope，不取消会继续拉页；清节流位保证返回本章后能重新拉起。
+     * 切章时调用：预取链挂在懒加载管理器的作用域，不取消会继续拉页；清节流位保证返回本章后能重新拉起。
      */
     fun cancelLazyPrefetch() {
         lazyContent?.cancel()

@@ -1,0 +1,42 @@
+name: PR Unit Tests
+
+# 为什么单独一个 workflow：PR 上原来只有 Release R8 Gate 会跑（test.yml 的构建 job 按设计在 PR 上整链 skip），
+# 单测要到合并进 main 后的 Test Build 才跑。这里在 PR→main 上跑一遍 app 单测，把"合并后才发现测试红"提前。
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            app/build/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Run app unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testAppMaxDebugUnitTest --parallel --daemon

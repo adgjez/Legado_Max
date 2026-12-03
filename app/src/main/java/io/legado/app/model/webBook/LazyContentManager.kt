@@ -122,7 +122,7 @@ class LazyContentManager(
         AppLog.put("懒加载: 开始预加载第${nextIdx + 1}页")
         callback?.onPageLoading(nextIdx)
 
-        prefetchJob = kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
+        prefetchJob = scope.launch(Dispatchers.IO) {
             try {
                 // 拉取/占位/解析统一走 loadPage：CAS 保证同一 index 至多一个拉取者
                 // （用户翻页按需取页与预取链并发时同样成立），这里只负责把新页追加进排版

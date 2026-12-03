@@ -535,10 +535,11 @@ class OtherConfigFragment : PreferenceFragment(),
                 val token = alertBinding.editView.text?.toString()
                 if (token.isNullOrBlank()) {
                     removePref(PreferKey.jsSourceApiToken)
+                } else if (token.length < 12) {
+                    // 强制下限：短令牌可被枚举，不再"提示但照存"
+                    toastOnUi(getString(R.string.js_source_api_token_too_short))
+                    return@okButton
                 } else {
-                    if (token.length < 12) {
-                        toastOnUi(getString(R.string.js_source_api_token_too_short))
-                    }
                     AppConfig.jsSourceApiToken = token
                 }
                 upMcpTokenSummary()

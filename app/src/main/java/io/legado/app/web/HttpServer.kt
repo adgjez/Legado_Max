@@ -86,6 +86,19 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                         if (authResponse != null) return authResponse
                     }
 
+                    // 令牌保护关闭时，/saveJsSource 只允许本机：保存的 JS 源会在下一次抓取时执行，
+                    // 把它暴露给整个局域网等于无凭证远程执行（与 MCP 的收口策略一致）
+                    if (uri == "/saveJsSource" &&
+                        !AppConfig.jsSourceApiTokenRequired &&
+                        !LoopbackAccess.isLoopback(session.remoteIpAddress)
+                    ) {
+                        return newFixedLengthResponse(
+                            Response.Status.FORBIDDEN,
+                            "application/json",
+                            """{"isSuccess":false,"errorMsg":"令牌保护已关闭：JS 源保存接口仅允许本机访问"}"""
+                        )
+                    }
+
                     // JS 源保存走独立的 jsSourceApiToken 令牌层（与 MCP 共用同一令牌）
                     if (uri == "/saveJsSource") {
                         val validation = BookSourceController.validateJsSourceRequest(session.headers)
