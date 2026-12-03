@@ -268,7 +268,7 @@ object ReadBook : CoroutineScope by MainScope() {
      */
     fun clearTextChapter() {
         clearExpiredChapterLoadingJob(true)
-        // 先中断进行中的懒加载预取链（挂在 GlobalScope，不取消会持续拉页并持有阅读态闭包）
+        // 先中断进行中的懒加载预取链（挂在懒加载管理器的作用域，不取消会持续拉页并持有阅读态闭包）
         listOfNotNull(prevTextChapter, curTextChapter, nextTextChapter)
             .forEach { it.lazyContent?.cancel() }
         prevTextChapter = null
@@ -451,7 +451,7 @@ object ReadBook : CoroutineScope by MainScope() {
             durChapterPos = 0
             durChapterIndex++
             clearExpiredChapterLoadingJob()
-            // 切章即中断上一章仍在跑的懒加载预取：它挂在 GlobalScope，不取消会继续拉页，
+            // 切章即中断上一章仍在跑的懒加载预取：它挂在懒加载管理器的作用域，不取消会继续拉页，
             // 而回调按（新的）当前章追加内容，会把旧章正文串进新章
             curTextChapter?.cancelLazyPrefetch()
             prevTextChapter = curTextChapter
@@ -776,7 +776,7 @@ object ReadBook : CoroutineScope by MainScope() {
                         val paragraphs = content.split("\n").filter { it.isNotBlank() }
                         textChapter.appendContent(paragraphs)
                         AppLog.putReaderDebug("懒加载回调: 已追加到 TextChapter")
-                        // 挂在 ReadBook 自身作用域（而非 GlobalScope）：releaseAndCancel 时随阅读态取消
+                        // 挂在 ReadBook 自身作用域（而非进程级作用域）：releaseAndCancel 时随阅读态取消
                         launch {
                             callBack?.upContent(0, false)
                         }
@@ -835,7 +835,7 @@ object ReadBook : CoroutineScope by MainScope() {
                                 val paragraphs = content.split("\n").filter { it.isNotBlank() }
                                 textChapter.appendContent(paragraphs)
                                 AppLog.putReaderDebug("懒加载回调: 已追加到 TextChapter")
-                                // 挂在 ReadBook 自身作用域（而非 GlobalScope）：releaseAndCancel 时随阅读态取消
+                                // 挂在 ReadBook 自身作用域（而非进程级作用域）：releaseAndCancel 时随阅读态取消
                                 launch {
                                     callBack?.upContent(0, false)
                                 }
