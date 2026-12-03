@@ -56,4 +56,6 @@ jobs:
             --tests "io.legado.app.model.analyzeRule.AnalyzeByRegexGroupFallbackTest" \
             --tests "io.legado.app.model.analyzeRule.AnalyzeByJSoupEmptySubRuleTest" \
             --tests "io.legado.app.ui.book.read.SearchRelocatorTest" \
+            --tests "io.legado.app.web.mcp.McpAuthThrottleTest" \
+            --tests "io.legado.app.model.analyzeRule.RuleAnalyzerBlankSegmentTest" \
             --daemon

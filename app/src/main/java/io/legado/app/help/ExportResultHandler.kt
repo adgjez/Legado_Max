@@ -10,14 +10,10 @@ import io.legado.app.utils.StringUtils
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.toastOnUi
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.launch
+import io.legado.app.help.coroutine.Coroutine
 
 object ExportResultHandler {
 
-    @OptIn(DelicateCoroutinesApi::class)
     fun handleExportResult(
         activity: AppCompatActivity,
         result: HandleFileContract.Result,
@@ -34,7 +30,7 @@ object ExportResultHandler {
             activity.alert(R.string.export_success) {
                 if (url.isAbsUrl()) {
                     // 从数据库读取默认规则的summary
-                    GlobalScope.launch(Dispatchers.IO) {
+                    Coroutine.async {
                         val defaultRule = appDb.directLinkUploadRuleDao.getDefault()
                         val summary = defaultRule?.summary ?: DirectLinkUpload.getSummary()
                         activity.runOnUiThread {

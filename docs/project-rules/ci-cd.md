@@ -6,16 +6,18 @@
 
 ## 当前 workflows
 
-| 文件                   | 名称                   | 触发                                                   | 作用                                                                                                        |
-| ---------------------- | ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `test.yml`             | Test Build             | push / pull_request / workflow_run / workflow_dispatch | 构建全部 3 个 release flavor；自动创建 GitHub/Gitee 发布，正文 = `updateLog.md` 摘要 + 自动生成的贡献者章节 |
-| `web.yml`              | Build Web              | push / pull_request / workflow_dispatch                | `modules/web/` 有过改动时构建 Vue 前端，并把产物提交到 `app/src/main/assets/web/vue/`                       |
-| `cronet.yml`           | Update Cronet          | schedule / workflow_dispatch                           | 更新 Cronet 原生库                                                                                          |
-| `lint.yaml`            | Quick Lint and Compile | push / pull_request                                    | commit 规范(commitlint) + 编译 + spotless 格式检查(可选) + Android lint + 帮助文档映射校验                  |
-| `unit-test.yaml`       | Unit Test              | push / pull_request                                    | 单元测试                                                                                                    |
-| `build-onlyDebug.yaml` | Build Debug APK        | push / pull_request                                    | 构建 Debug APK                                                                                              |
-| `release.yml`          | Release Build 双包打包 | workflow_dispatch                                      | 手动触发，打双包发布（同样带自动生成的贡献者章节）                                                          |
-| `stale.yml`            | closeStaleIssue        | schedule / workflow_dispatch                           | 清理 stale issue                                                                                            |
+| 文件                    | 名称                   | 触发                                                   | 作用                                                                                                        |
+| ----------------------- | ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `test.yml`              | Test Build             | push / pull_request / workflow_run / workflow_dispatch | 构建全部 3 个 release flavor；自动创建 GitHub/Gitee 发布，正文 = `updateLog.md` 摘要 + 自动生成的贡献者章节 |
+| `web.yml`               | Build Web              | push / pull_request / workflow_dispatch                | `modules/web/` 有过改动时构建 Vue 前端，并把产物提交到 `app/src/main/assets/web/vue/`                       |
+| `cronet.yml`            | Update Cronet          | schedule / workflow_dispatch                           | 更新 Cronet 原生库                                                                                          |
+| `lint.yaml`             | Quick Lint and Compile | push（非 main）/ pull_request（非 main）               | commit 规范(commitlint) + 编译 + spotless 格式检查(可选) + Android lint + 帮助文档映射校验                  |
+| `compile-fast-gate.yml` | Compile Fast Gate      | push / pull_request（均忽略 main）                     | 快速编译门禁（debug 编译 + 4 个定向回归测试），给合并循环提前红绿信号                                       |
+| `release-r8-gate.yml`   | Release R8 Gate        | push（非 main）/ pull_request→main                     | 只跑 `:app:minifyAppMaxReleaseWithR8`：R8/release 类故障（如缺 `-dontwarn`）在合并前暴露                    |
+| `unit-test.yaml`        | Unit Test              | push 到 `test` 分支                                    | 单元测试（分支专门的全量跑；PR 与 main 的测试由 test.yml 覆盖）                                             |
+| `build-onlyDebug.yaml`  | Build Debug APK        | push / pull_request                                    | 构建 Debug APK                                                                                              |
+| `release.yml`           | Release Build 双包打包 | workflow_dispatch                                      | 手动触发，打双包发布（同样带自动生成的贡献者章节）                                                          |
+| `stale.yml`             | closeStaleIssue        | schedule / workflow_dispatch                           | 清理 stale issue                                                                                            |
 
 ## 发布说明（Release Notes）的组成
 
@@ -65,5 +67,6 @@ CI 里用到的检查工具分散在各 workflow 中，这里集中登记，方�
 ## 使用注意
 
 - workflow 文件以推送分支为准，本地改动后推到对应分支才会触发。
+- **新增 workflow 不会被 PR 执行**：GitHub 对 `pull_request` 只运行默认分支（main）上的 workflow，因此新加的门禁要先合并、或像 `release-r8-gate.yml` 那样同时挂 `push` 到特性分支来自证。
 - 涉及签名密钥的关键文件在 workflows 目录内，发布相关改动要核对 `release.yml` 与密钥引用。
 - 新加 workflow 后在本表登记，保持索引与实际文件一致（与 project-rules 维护约定一致）。

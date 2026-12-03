@@ -22,18 +22,29 @@ fun Application.configureMcp(
 ) {
     intercept(ApplicationCallPipeline.Plugins) {
         context.response.header(HttpHeaders.CacheControl, "no-store")
-        if (
-            tokenRequiredProvider() &&
-            !BookSourceController.matchesJsSourceApiToken(
+        if (tokenRequiredProvider()) {
+            // 连续鉴权失败后按指数退避封禁入口：短令牌可枚举，无限 401 试错等于给爆破开绿灯
+            val waitMillis = McpAuthThrottle.remainingBlockMillis()
+            if (waitMillis > 0) {
+                context.response.header(HttpHeaders.RetryAfter, retryAfterSeconds(waitMillis))
+                context.respondText(text = unauthorizedMessage(), status = HttpStatusCode.TooManyRequests)
+                finish()
+                return@intercept
+            }
+            val tokenValid = BookSourceController.matchesJsSourceApiToken(
                 tokenProvider(),
                 context.request.header(McpAccess.TOKEN_HEADER),
             )
-        ) {
-            context.respondText(
-                text = unauthorizedMessage(),
-                status = HttpStatusCode.Unauthorized,
-            )
-            finish()
+            if (!tokenValid) {
+                val blockedMillis = McpAuthThrottle.onFailure()
+                if (blockedMillis > 0) {
+                    context.response.header(HttpHeaders.RetryAfter, retryAfterSeconds(blockedMillis))
+                }
+                context.respondText(text = unauthorizedMessage(), status = HttpStatusCode.Unauthorized)
+                finish()
+                return@intercept
+            }
+            McpAuthThrottle.onSuccess()
         }
     }
     mcpStreamableHttp(
@@ -43,3 +54,6 @@ fun Application.configureMcp(
         block = serverFactory,
     )
 }
+
+/** Retry-After 秒数（向上取整）：客户端至少等这么久再试 */
+private fun retryAfterSeconds(millis: Long): String = ((millis + 999) / 1000).toString()

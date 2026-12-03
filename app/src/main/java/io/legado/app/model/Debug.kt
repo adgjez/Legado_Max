@@ -23,9 +23,7 @@ import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -133,7 +131,7 @@ object Debug {
             val capturedStartTime = startTime
             val capturedCategory = category
 
-            GlobalScope.launch(Dispatchers.Default) {
+            Coroutine.async(context = Dispatchers.Default) {
                 var printMsg = capturedMsg
                 if (capturedIsHtml) {
                     printMsg = HtmlFormatter.format(capturedMsg)
