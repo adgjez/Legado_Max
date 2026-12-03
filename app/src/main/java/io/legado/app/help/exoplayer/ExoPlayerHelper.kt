@@ -158,7 +158,7 @@ object ExoPlayerHelper {
     ): DefaultMediaSourceFactory = DefaultMediaSourceFactory(
         context,
         DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
-    ).setDataSourceFactory(dataSourceFactory).setLiveTargetOffsetMs(5000)
+    ).setDataSourceFactory(dataSourceFactory) // 直播偏移交给 HLS 默认（3×targetDuration），不再写死 5s
 
     fun createHttpExoPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context).setLoadControl(
         DefaultLoadControl.Builder().setBufferDurationsMs(
