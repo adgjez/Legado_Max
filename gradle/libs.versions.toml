@@ -1,6 +1,6 @@
 [versions]
 
-kotlin = "2.3.10"
+kotlin = "2.5.0"
 ksp = "2.3.4"
 agp = "9.2.1"
 appcompat = "1.7.1"
