@@ -18,7 +18,7 @@ composeBom = "2026.08.00"
 libarchive = "1.1.6"
 lyricViewx = "1.3.2"
 soraEditor = "0.24.4"
-glide = "5.0.5"
+glide = "5.0.10"
 reorderable = "3.1.0"
 gson = "2.13.2"
 # Timber 日志库: https://github.com/JakeWharton/timber
