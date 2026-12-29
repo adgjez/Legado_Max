@@ -1,0 +1,473 @@
+plugins {
+//    id "com.android.application"
+//    id 'org.jetbrains.kotlin.android'
+//    id 'kotlin-parcelize'
+//    id 'com.google.devtools.ksp'
+//    id "com.google.gms.google-services"
+
+    alias libs.plugins.android.application
+    alias libs.plugins.kotlin.android
+    alias libs.plugins.kotlin.parcelize
+    alias libs.plugins.kotlin.compose
+    alias libs.plugins.room
+    alias libs.plugins.ksp
+    alias libs.plugins.google.services
+    id 'com.google.dagger.hilt.android'
+
+}
+apply from: 'download.gradle'
+
+// ---------- Android Lint 自适应范围（详见 docs/project-rules/build-commands.md） ----------
+// 目标：只改 app 主源码时快跑（跳过依赖模块连带分析 + 测试源码分析）；
+// 一旦触及依赖模块(:modules:*)、测试源码、或构建/lint 配置，则回退全量。
+// 逃生阀：-PlintFast 强制快跑；-PlintFull 强制全量；-PlintBase=<ref> 指定比较基线（默认 origin/main）。
+// CI（env CI/GITHUB_ACTIONS）一律全量，门禁永不降级。
+def lintResolveScope = {
+    if (project.hasProperty('lintFull')) return [true, '显式 -PlintFull', true]
+    if (project.hasProperty('lintFast')) return [false, '显式 -PlintFast', true]
+    if (System.getenv('CI') != null || System.getenv('GITHUB_ACTIONS') != null) {
+        return [true, 'CI 环境', true]
+    }
+    def taskNames = project.gradle.startParameter.taskNames.collect { it.toLowerCase() }
+    def askingLint = taskNames.any {
+        it.contains('lint') || it == 'check' || it.endsWith(':check') || it.contains('build')
+    }
+    if (!askingLint) return [true, '非 lint 调用', false]  // 不跑 git，也不打日志
+
+    def gitText = { List args ->
+        try {
+            def spec = providers.exec {
+                commandLine(['git'] + args)
+                workingDir = rootDir
+            }
+            // 非零退出（如基线 ref 不存在）视为失败 → 上层保守回退全量
+            if (spec.result.get().exitValue != 0) return null
+            return spec.standardOutput.asText.get()
+        } catch (ignored) {
+            return null
+        }
+    }
+    def base = (project.findProperty('lintBase') ?: 'origin/main') as String
+    def changed = new LinkedHashSet<String>()
+    def diff = gitText(['diff', '--name-only', "${base}...HEAD"])
+    if (diff == null) return [true, "git 不可用或基线 ${base} 缺失，保守全量", true]
+    diff.readLines().collect { it.trim() }.findAll { it }.each { changed << it.replace('\\', '/') }
+    def status = gitText(['status', '--porcelain', '-u'])
+    status?.readLines()?.findAll { it.trim() }?.each { line ->
+        def path = line.substring(2).trim()
+        if (path.contains(' -> ')) path = path.split(' -> ')[-1]
+        changed << path.replace('\\', '/')
+    }
+    def needsFull = changed.any { f ->
+        f.startsWith('modules/') ||
+            f.contains('/src/test/') || f.contains('/src/androidTest/') ||
+            f == 'build.gradle' || f == 'settings.gradle' || f == 'gradle.properties' ||
+            f == 'gradle/libs.versions.toml' || f.endsWith('build.gradle') ||
+            f.contains('lint-baseline.xml') || f == 'app/lint.xml'
+    }
+    def reason = changed.isEmpty() ? '无改动' : (needsFull ? '触及依赖模块/测试源码/构建配置' : '仅 app 主源码')
+    return [needsFull, reason, true]
+}
+
+static def releaseTime() {
+    return new Date().format("yy.MMddHH", TimeZone.getTimeZone("GMT+8"))
+}
+
+static def releaseCode() {
+    return new Date().format("yyDDDHHmm", TimeZone.getTimeZone("GMT+8")).toInteger()
+}
+
+def name = "legado"
+def version = "3." + releaseTime()
+def gitCommits = 0
+def bundledReleaseStoreFile = rootProject.file(".github/workflows/legado.jks")
+def resolvedReleaseStoreFile = project.findProperty("RELEASE_STORE_FILE") ? file(project.property("RELEASE_STORE_FILE")) : (bundledReleaseStoreFile.exists() ? bundledReleaseStoreFile : null)
+def resolvedReleaseKeyAlias = project.findProperty("RELEASE_KEY_ALIAS") ?: "legado"
+def resolvedReleaseStorePassword = project.findProperty("RELEASE_STORE_PASSWORD") ?: "gedoor_legado"
+def resolvedReleaseKeyPassword = project.findProperty("RELEASE_KEY_PASSWORD") ?: "gedoor_legado"
+try {
+    def result = 'git rev-list HEAD --count'.execute().text.trim()
+    if (result && result.isNumber()) {
+        gitCommits = Integer.parseInt(result)
+    }
+} catch (Exception ignored) {
+}
+
+android {
+    compileSdk = 37
+    namespace = 'io.legado.app'
+    kotlin {
+        jvmToolchain {
+            languageVersion.set(JavaLanguageVersion.of(17))
+        }
+    }
+
+    signingConfigs {
+        if (resolvedReleaseStoreFile != null) {
+            myConfig {
+                storeFile = resolvedReleaseStoreFile
+                storePassword = resolvedReleaseStorePassword
+                keyAlias = resolvedReleaseKeyAlias
+                keyPassword = resolvedReleaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+    defaultConfig {
+        applicationId  = "io.legado.app.yuedu"
+        minSdk = 23
+        targetSdk = 37
+        versionCode = releaseCode()
+        versionName = version
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        project.ext.set("archivesBaseName", name + "_" + version)
+
+        // 👇 就是这行，修复渠道占位符报错
+        manifestPlaceholders = [APP_CHANNEL_VALUE: "local"]
+
+        buildConfigField "String", "Cronet_Version", "\"$CronetVersion\""
+        buildConfigField "String", "Cronet_Main_Version", "\"$CronetMainVersion\""
+
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments += [
+                        "room.incremental"     : "true",
+                        "room.expandProjection": "true",
+                        "room.schemaLocation"  : "$projectDir/schemas".toString()
+                ]
+            }
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+        compose = true
+    }
+    flavorDimensions "app"
+    productFlavors {
+        appS {
+            dimension = "app"
+            applicationId = "io.legado.app.yuedu.a"
+            manifestPlaceholders = [app_name: "@string/app_name_a"]
+        }
+        appLegacy {
+            dimension = "app"
+            applicationId = "io.legado.app"
+            manifestPlaceholders = [app_name: "@string/app_name"]
+        }
+        appMax {
+            dimension = "app"
+            applicationId = "io.legado.app.yuedu"
+            manifestPlaceholders = [app_name: "@string/app_name"]
+        }
+    }
+    buildTypes {
+        release {
+            if (resolvedReleaseStoreFile != null) {
+                signingConfig = signingConfigs.myConfig
+            }
+            applicationIdSuffix = '.release'
+
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'cronet-proguard-rules.pro'
+        }
+        debug {
+            if (resolvedReleaseStoreFile != null) {
+                signingConfig = signingConfigs.myConfig
+            }
+            manifestPlaceholders.put("app_name", "@string/app_name_debug")
+
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = 'debug'
+            // minifyEnabled true
+            // shrinkResources = true
+            // proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'cronet-proguard-rules.pro'
+        }
+    }
+    // ABI 分拆仅用于 Release 发布产物；Debug 本地构建保持单一 universal 包，
+    // 避免按 armeabi-v7a/arm64-v8a/universal 重复打包拖慢日常构建。
+    // 配置缓存已关闭（gradle.properties: unsafe.configuration-cache=false），读取任务名安全。
+    def enableAbiSplits = gradle.startParameter.taskNames.any {
+        it.toLowerCase().contains('release')
+    }
+    logger.lifecycle("ABI splits enabled: {} (tasks: {})", enableAbiSplits, gradle.startParameter.taskNames)
+    splits {
+        abi {
+            enable enableAbiSplits
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk true
+        }
+    }
+    android.applicationVariants.configureEach { variant ->
+        variant.outputs.configureEach { output ->
+            def flavorName = variant.flavorName
+            def flavorLabel = [
+                    appS     : "正式版",
+                    appMax   : "测试版",
+                    appLegacy: "兼容版"
+            ][flavorName] ?: flavorName
+            def flavorSuffix = [
+                    appS     : "releaseS",
+                    appMax   : "release",
+                    appLegacy: "legacy"
+            ][flavorName] ?: flavorName
+            // ABI splits: 从输出目录名提取 ABI 标识
+            // splits.abi 启用后，output.dirName 会是 "armeabi-v7a" / "arm64-v8a" / "" (universal)
+            def outputDir = output.dirName ?: ""
+            def abiPart = "_universal"
+            if (outputDir.contains("armeabi-v7a")) {
+                abiPart = "_armeabi-v7a"
+            } else if (outputDir.contains("arm64-v8a")) {
+                abiPart = "_arm64-v8a"
+            }
+            outputFileName = "${name}_${flavorLabel}_${defaultConfig.versionName}_${flavorSuffix}${abiPart}.apk"
+        }
+    }
+
+
+    room {
+        schemaDirectory "$projectDir/schemas" 
+    }
+    // 设定Room的KSP参数
+    ksp {
+        arg("room.incremental", "true")
+        arg("room.expandProjection", "true")
+        arg("room.generateKotlin", "false")
+        //arg("room.schemaLocation", "$projectDir/schemas")
+        arg("skipPrivatePreviews", "true")
+    }
+    
+    compileOptions {
+        // Flag to enable support for the new language APIs
+        coreLibraryDesugaringEnabled = true
+        // Sets Java compatibility
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging {
+        resources.excludes.add('META-INF/*')
+    }
+    
+    sourceSets {
+        // Adds exported schema location as test app assets.
+        androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+    }
+    lint {
+        // 自适应范围：仅改 app 主源码→快跑（不连带依赖模块、不分析测试源码）；否则全量
+        def scope = lintResolveScope()
+        checkDependencies = scope[0]
+        checkTestSources = scope[0]
+        if (scope[2]) {
+            logger.lifecycle("[lint] 范围=${scope[0] ? '全量' : '快跑(仅 app 主源码)'}（原因：${scope[1]}）")
+        }
+        // 存量问题基线：初次启用 lint 门禁时一次全量生成，此后 lint 只拦新增问题
+        baseline = file("lint-baseline.xml")
+    }
+    tasks.withType(JavaCompile).tap {
+        configureEach {
+            //options.compilerArgs << "-Xlint:unchecked"
+        }
+    }
+    lint { //忽略string翻译缺失，后面需要翻译时去掉，todo
+        disable 'MissingTranslation'
+    }
+
+}
+
+dependencies {
+    //Timber 日志库: https://github.com/JakeWharton/timber
+    implementation(libs.timber)
+    //compileOnly "com.android.tools.build:gradle:$agp_version"
+    //noinspection GradleDependency,GradlePackageUpdate
+    //coreLibraryDesugaring('com.android.tools:desugar_jdk_libs_nio:2.0.4')
+    coreLibraryDesugaring(libs.desugar)
+    testImplementation(libs.junit)
+    // ViewModel 单测基建（testing.md §16）：runTest 虚拟时间 + Turbine Flow 断言
+    //必须写测试作用域，不要写全局 implementation：，写错成 implementation 才会打进包、增加包体积，正确写法完全无害。
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.mockk)
+    androidTestImplementation(libs.bundles.androidTest)
+    
+    //Compose
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material3.window.size)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.runtime)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    debugImplementation(libs.compose.ui.tooling)
+    
+    //kotlin
+    //noinspection GradleDependency,DifferentStdlibGradleVersion
+    implementation(libs.kotlin.stdlib)
+    //Kotlin反射
+    //noinspection GradleDependency,DifferentStdlibGradleVersion
+    //implementation(libs.kotlin.reflect)
+
+
+    //协程
+    //def coroutines_version = '1.7.3'
+    implementation(libs.bundles.coroutines)
+
+
+    //图像处理库Toolkit
+    implementation(libs.renderscript.intrinsics.replacement.toolkit)
+    implementation(libs.liquidglass)
+    
+    //androidX
+    implementation(libs.core.ktx)
+    implementation(libs.appcompat.appcompat)
+    //这两个的最新版不支持安卓5和5.1
+    implementation(libs.activity.ktx)
+    implementation(libs.fragment.ktx)
+
+    implementation(libs.preference.ktx)
+    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.swiperefreshlayout)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.viewpager2)
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.documentfile)
+    
+    //google
+    implementation(libs.material)
+    implementation(libs.flexbox)
+    implementation(libs.gson)
+    
+    //lifecycle
+    implementation(libs.lifecycle.common.java8)
+    implementation(libs.lifecycle.service)
+    // 定时任务的周期性对账恢复（AutoTaskRecoveryWorker）
+    implementation(libs.androidx.work)
+    
+    //media
+    implementation(libs.media.media)
+    // For media playback using ExoPlayer
+    implementation(libs.media3.exoplayer)
+    //implementation(libs.media3.exoplayer.hls)
+    //implementation(libs.media3.ui)
+    // For loading data using the OkHttp network stack
+    implementation(libs.media3.datasource.okhttp)
+    // For exposing and controlling media sessions
+    //implementation "androidx.media3:media3-session:$media3_version"
+    
+    //videoPlayer
+    implementation(libs.gsyVideoPlayer.java)
+    implementation(libs.gsyVideoPlayer.exo2)
+    //弹幕
+    implementation (libs.danmakuFlameMaster)
+    
+    //Splitties
+    implementation(libs.splitties.appctx)
+    implementation(libs.splitties.systemservices)
+    implementation(libs.splitties.views)
+    
+    //room sql语句不高亮解决方法https://issuetracker.google.com/issues/234612964#comment6
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    androidTestImplementation(libs.room.testing)
+    
+    //liveEventBus
+    implementation(libs.liveeventbus)
+    
+    //规则相关
+    implementation(libs.jsoup)
+    implementation(libs.json.path)
+    implementation(libs.jsoupxpath)
+    implementation(project(path: ':modules:book'))
+    implementation(project(path: ':modules:rhino'))
+    
+    //JS rhino
+    
+    //网络
+    implementation(libs.okhttp)
+    //Chucker 调试通知栏内查看网络请求 debug依赖 release为空实现
+    debugImplementation(libs.chucker)
+    releaseImplementation(libs.chucker.no.op)
+    implementation(fileTree(dir: 'cronetlib', include: ['*.jar', '*.aar']))
+    implementation(libs.protobuf.javalite)
+    
+    //Glide
+    implementation(libs.glide.glide)
+    implementation(libs.glide.okhttp)
+    implementation(libs.glide.compose)
+    implementation(libs.reorderable)
+    ksp(libs.glide.ksp)
+    
+    //Svg
+    implementation(libs.androidsvg)
+    //Glide svg plugin - 排除Glide注解避免KSP冲突
+    implementation(libs.glide.svg) {
+        exclude group: 'com.github.bumptech.glide', module: 'annotations'
+        exclude group: 'com.github.bumptech.glide', module: 'glide'
+    }
+    // 重新添加glide核心库以保持兼容
+    implementation(libs.glide.glide)
+    
+    //webServer
+    implementation(libs.nanohttpd.nanohttpd)
+    implementation(libs.nanohttpd.websocket)
+    
+    //二维码
+    //noinspection GradleDependency
+    implementation(libs.zxing.lite)
+    
+    //颜色选择
+    implementation(libs.colorpicker)
+    
+    //压缩解压
+    implementation libs.libarchive
+    
+    //apache
+    implementation(libs.commons.text)
+    
+    //MarkDown
+    implementation(libs.markwon.core)
+    implementation(libs.markwon.image.glide)
+    implementation(libs.markwon.ext.tables)
+    implementation(libs.markwon.html)
+    
+    //转换繁体
+    implementation(libs.quick.chinese.transfer.core)
+    
+    //加解密类库,有些书源使用
+    //noinspection GradleDependency,GradlePackageUpdate
+    implementation(libs.hutool.crypto)
+    
+    //firebase, 崩溃统计和性能统计
+    implementation platform(libs.firebase.bom)
+    implementation libs.firebase.analytics
+    implementation libs.firebase.perf
+    
+    implementation libs.glide.recyclerview
+    
+    //LeakCanary, 内存泄露检测
+    debugImplementation('com.squareup.leakcanary:leakcanary-android:2.14')
+    
+    //com.github.AmrDeveloper:CodeView代码编辑已集成到应用内
+    //epubLib集成到应用内
+    // 椒盐歌词
+    implementation(libs.lyricViewx)
+    //sora-editor代码编辑器,更丰富的编辑功能
+    implementation(platform(libs.soraEditor.bom))
+    implementation(libs.soraEditor.core)
+    implementation(libs.soraEditor.language.textmate)
+
+    //Hilt
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+
+}

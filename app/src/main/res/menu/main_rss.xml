@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/menu_read_record"
+        android:icon="@drawable/ic_history"
+        android:title="@string/history"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/menu_rss_star"
+        android:title="@string/favorite"
+        android:icon="@drawable/ic_star"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/menu_group"
+        android:title="@string/group"
+        android:icon="@drawable/ic_groups"
+        app:showAsAction="always">
+
+        <menu />
+
+    </item>
+
+    <!-- 三点菜单：切换新版/旧版订阅；新版模式下的分类页菜单项 -->
+    <item
+        android:id="@+id/menu_more"
+        android:icon="@drawable/ic_more_vert"
+        android:title="@string/more"
+        app:showAsAction="always" />
+
+</menu>
