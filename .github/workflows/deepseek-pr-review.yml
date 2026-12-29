@@ -35,7 +35,7 @@ jobs:
 
       - name: Checkout base repo
         if: steps.guard.outputs.has_key == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Fetch PR info and diff
         if: steps.guard.outputs.has_key == 'true'
