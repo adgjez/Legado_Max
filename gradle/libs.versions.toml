@@ -62,7 +62,7 @@ jsoup = "1.16.2"
 
 # 新版本使用了 Android 6 以下缺少的 Arrays.setAll 方法，导致进入阅读界面会崩溃
 #noinspection GradleDependency,NewerVersionAvailable
-commonsText = "1.13.1"
+commonsText = "1.15.0"
 
 # 与 NG 分支 JS 单文件书源参考实现保持一致的 HtmlUnit Rhino 兼容分支（含 NestedScriptScope /
 # LEGADO_DYNAMIC_EVAL_REALM 等 Legado 专用补丁），产物离线存放于 third_party/maven
